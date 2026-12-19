@@ -1,0 +1,7 @@
+# 隐私数据（严禁上传）
+accounts_data.json
+*.json.tmp
+launcher_error.log
+__pycache__/
+*.pyc
+.DS_Store
