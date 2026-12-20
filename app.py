@@ -373,6 +373,29 @@ def parse_email_message(raw_bytes: bytes, uid_str: str = "", folder_label: str =
     }
 
 
+def _background_poll_device_flow(flow_id: str, interval: int = 5):
+    """后台守护线程持续轮询微软授权结果，即使前端弹窗关闭去别的邮箱看验证码也能自动完成绑定！"""
+    wait_sec = max(3, min(10, int(interval or 5)))
+    while True:
+        time.sleep(wait_sec)
+        res = poll_microsoft_device_flow(flow_id)
+        status = res.get("status")
+        if status == "authorized":
+            acc_id = res.get("account_id")
+            if acc_id:
+                try:
+                    data = load_data()
+                    target = next((a for a in data["accounts"] if a["id"] == acc_id), None)
+                    if target:
+                        fetch_res = fetch_account_emails_isolated(dict(target), limit=30, include_junk=True)
+                        update_account_fetch_state(acc_id, fetch_res)
+                except Exception:
+                    pass
+            return
+        if status != "pending":
+            return
+
+
 def start_microsoft_device_flow(account_id: str, client_id: str = ""):
     cid = (client_id or MS_PUBLIC_CLIENT_ID).strip()
     payload = urllib.parse.urlencode({
@@ -388,8 +411,8 @@ def start_microsoft_device_flow(account_id: str, client_id: str = ""):
     with urllib.request.urlopen(req, timeout=15) as resp:
         data = json.loads(resp.read().decode("utf-8", errors="replace"))
     flow_id = uuid.uuid4().hex[:12]
+    interval = int(data.get("interval", 5))
     with OAUTH_FLOWS_LOCK:
-        # 清理过期 flow
         now = time.time()
         for k in list(OAUTH_FLOWS.keys()):
             if OAUTH_FLOWS[k]["expires_at"] < now:
@@ -399,13 +422,19 @@ def start_microsoft_device_flow(account_id: str, client_id: str = ""):
             "device_code": data["device_code"],
             "client_id": cid,
             "expires_at": now + int(data.get("expires_in", 900)),
+            "result": None,
         }
+    threading.Thread(
+        target=_background_poll_device_flow,
+        args=(flow_id, interval),
+        daemon=True,
+    ).start()
     return {
         "ok": True,
         "flow_id": flow_id,
         "user_code": data.get("user_code", ""),
         "verification_uri": data.get("verification_uri") or "https://www.microsoft.com/link",
-        "interval": int(data.get("interval", 5)),
+        "interval": interval,
         "message": data.get("message", ""),
     }
 
@@ -493,6 +522,8 @@ def poll_microsoft_device_flow(flow_id: str):
         flow = OAUTH_FLOWS.get(flow_id)
     if not flow:
         return {"ok": False, "status": "expired", "error": "授权会话不存在或已过期，请重新发起"}
+    if flow.get("result") is not None:
+        return flow["result"]
     if time.time() > flow["expires_at"]:
         with OAUTH_FLOWS_LOCK:
             OAUTH_FLOWS.pop(flow_id, None)
@@ -540,9 +571,7 @@ def poll_microsoft_device_flow(flow_id: str):
                 target_acc["error"] = ""
                 bound_email = target_acc["email"]
             save_data(data)
-        with OAUTH_FLOWS_LOCK:
-            OAUTH_FLOWS.pop(flow_id, None)
-        return {
+        final_res = {
             "ok": True,
             "status": "authorized",
             "account_id": bound_acc_id,
@@ -550,6 +579,11 @@ def poll_microsoft_device_flow(flow_id: str):
             "actual_email": actual_email,
             "note": rebound_note,
         }
+        with OAUTH_FLOWS_LOCK:
+            if flow_id in OAUTH_FLOWS:
+                OAUTH_FLOWS[flow_id]["result"] = final_res
+                OAUTH_FLOWS[flow_id]["expires_at"] = time.time() + 120
+        return final_res
     except urllib.error.HTTPError as e:
         try:
             err_body = json.loads(e.read().decode("utf-8", errors="replace"))
