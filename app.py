@@ -193,11 +193,14 @@ def strip_html(raw_html: str) -> str:
 
 
 def extract_verification_code(subject: str, text_body: str):
-    """高精度提取中英文验证码（含 123-456 / 123 456 / 6位数字 / 字母数字混合码）"""
+    """高精度提取中/英/日文验证码（自动过滤页脚邮编如 Redmond WA 98052、年份、色值与纯通知邮件）"""
     combined = f"{subject}\n{text_body}"
     cleaned = re.sub(r"https?://\S+", " ", combined)
     cleaned = re.sub(r"#[0-9a-fA-F]{3,8}\b", " ", cleaned)
     cleaned = re.sub(r"\b\d+(?:px|em|rem|pt|%)\b", " ", cleaned, flags=re.IGNORECASE)
+    # 过滤常见美国公司页脚邮编（如 Microsoft Redmond, WA 98052 / Google CA 94043 等）
+    cleaned = re.sub(r"\b(?:WA|CA|NY|TX|MA|IL|FL)\s+\d{5}(?:-\d{4})?\b", " ", cleaned)
+    cleaned = re.sub(r"Redmond,?\s*WA\s*98052", " ", cleaned, flags=re.IGNORECASE)
 
     blacklist_words = {
         "http", "https", "html", "body", "font", "size", "color", "style",
@@ -223,9 +226,9 @@ def extract_verification_code(subject: str, text_body: str):
             return False
         return True
 
-    # 1. 带横杠的 6~8 位验证码（如 123-456 / 1234-5678 / AB1-234）
+    # 1. 带横杠的 6~8 位验证码（如 123-456 / 1234-5678）
     kw_hyphen_patterns = [
-        r"(?:验证码|校验码|动态码|安全码|确认码|code|otp|passcode|pin)\s*(?:为|是|is|：|:|-)?\s*[\[\(【「\"'`\*]?(\d{3}[-\s]\d{3}|\d{4}[-\s]\d{4})[\]\)】」\"'`\*]?",
+        r"(?:验证码|校验码|动态码|安全码|安全代码|确认码|code|otp|passcode|pin|コード)\s*(?:为|是|is|：|:|-|「)?\s*[\[\(【「\"'`\*]?(\d{3}[-\s]\d{3}|\d{4}[-\s]\d{4})[\]\)】」\"'`\*]?",
     ]
     for pat in kw_hyphen_patterns:
         for m in re.finditer(pat, cleaned, re.IGNORECASE):
@@ -234,9 +237,10 @@ def extract_verification_code(subject: str, text_body: str):
             if is_valid_code(compact):
                 return compact
 
-    # 2. 强关键词匹配（中文/英文，支持换行后紧跟验证码）
+    # 2. 强关键词匹配（中/英/日文，支持换行后紧跟验证码）
     kw_patterns = [
-        r"(?:验证码|校验码|动态码|安全码|确认码|一次性代码|登录码|激活码|认证码|提取码|口令)\s*(?:为|是|：|:|为：|是：)?\s*[\r\n]*\s*[\[\(【「\"'`\*]?([A-Za-z0-9]{4,8})[\]\)】」\"'`\*]?",
+        r"(?:验证码|校验码|动态码|安全码|安全代码|确认码|一次性代码|登录码|激活码|认证码|提取码|口令)\s*(?:为|是|：|:|为：|是：)?\s*[\r\n]*\s*[\[\(【「\"'`\*]?([A-Za-z0-9]{4,8})[\]\)】」\"'`\*]?",
+        r"(?:確認コード|認証コード|セキュリティコード|コード)\s*[:：は]?\s*[\r\n]*\s*[「『\[\(\"'`\*]?([A-Za-z0-9]{4,8})[」』\]\)\"'`\*]?",
         r"(?:verification\s*code|security\s*code|passcode|one[- ]time\s*(?:code|password|passcode)|login\s*code|sign[- ]?in\s*code|confirmation\s*code|auth(?:entication)?\s*code|access\s*code|otp|pin\s*code|your\s*code)\s*(?:is|:|：|-)?\s*[\r\n]*\s*[\[\(\"'`\*]?([A-Za-z0-9]{4,8})[\]\)\"'`\*]?",
         r"(?:代码|Code|CODE)\s*[:：]\s*([A-Za-z0-9]{4,8})",
     ]
@@ -246,9 +250,18 @@ def extract_verification_code(subject: str, text_body: str):
             if is_valid_code(cand):
                 return cand
 
-    # 3. 主题/正文明显与验证相关时，提取独立数字码（优先 6 位，其次 4-8 位）
+    # 排除纯安全通知邮件（如 New sign-in detected / New app connected / security info added），避免误抓页脚数字
+    is_alert_only = bool(re.search(
+        r"new\s+sign[- ]?in\s+detected|new\s+app\(s\)\s+connected|security\s+info\s+was\s+added|unusual\s+sign[- ]?in|新しいデバイスでログイン",
+        subject or "",
+        re.IGNORECASE,
+    ))
+    if is_alert_only:
+        return ""
+
+    # 3. 主题/正文明显与验证码相关时，提取独立数字码（优先 6 位，其次 4-8 位）
     is_verify_mail = bool(re.search(
-        r"验证|校验|安全码|登录|注册|确认|激活|动态码|一次性|verify|verification|code|otp|passcode|security|confirm|sign.?in|log.?in|auth|two-factor|2fa",
+        r"验证|校验|安全码|安全代码|动态码|一次性|確認コード|認証コード|コード|verify|verification|code|otp|passcode|two-factor|2fa",
         combined,
         re.IGNORECASE,
     ))
@@ -260,7 +273,7 @@ def extract_verification_code(subject: str, text_body: str):
         ]:
             for m in re.finditer(length_pat, cleaned):
                 cand = re.sub(r"-", "", m.group(1))
-                if is_valid_code(cand):
+                if is_valid_code(cand, strict_dummy=True):
                     return cand
 
     return ""
