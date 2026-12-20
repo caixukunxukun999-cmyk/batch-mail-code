@@ -1,32 +1,31 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-邮箱批量登录与取码工具 - 本地后端服务 (v2.0 Pro)
+邮箱批量登录与实时取码工作台 - 本地后端服务 (v2.5 Hardened)
 零第三方依赖，仅使用 Python 3 标准库。
 
-核心设计：
-1. 账号级严格隔离：每个账号独立线程锁与独立连接，单账号超时/报错绝不影响其他账号，防止并发重复请求打爆同一邮箱。
-2. 全兼容收信引擎：
-   - 主流邮箱 IMAP 自动识别（Outlook/Hotmail/QQ/163/126/Gmail/Yahoo/iCloud/自定义IMAP）
-   - Outlook / Hotmail 微软官方 OAuth2 设备码一键授权（账号密码在微软官网登一次自动持久化 refresh_token）
-   - 支持 Microsoft Graph API 与 IMAP XOAUTH2
-   - 收件箱 (INBOX) + 垃圾箱 (Junk/Spam) 同步拉取并按时间合并排序
-3. 高精度验证码提取引擎：支持中英文、带横杠/空格验证码（如 123-456）、验证链接提取，自动过滤年份/色值/CSS干扰。
-4. 原子持久化 + Windows 文件锁重试，经得起高并发暴力测试。
+v2.5 全面加固亮点：
+1. 微软 OAuth2 后台守护线程轮询 + 单 Flow 并发锁：关掉弹窗去别的邮箱看验证码也绝不丢授权；绝不重复消费 device_code。
+2. 微软 Refresh Token 自动轮换持久化：刷新 access_token 时若微软下发新 refresh_token 自动落盘，长期有效不过期。
+3. 物理级无痕隔离浏览器窗口：每次授权使用独立临时 --user-data-dir，启动时自动清理超过 2 小时的旧临时目录。
+4. 账号级严格隔离锁 + 独立连接超时 + Windows 原子写重试，经高并发暴力测试。
+5. 智能多格式导入：支持单行/双行（邮箱：\n密码：）、中英文前缀自动剥离、零宽字符清理、Outlook 四段式令牌自动识别。
+6. 高精度多语种验证码提取（简/繁/英/日/韩），自动过滤美国总部邮编（WA 98052 等）、年份、色值与纯安全通知邮件。
 """
 
 import concurrent.futures
 import email
 import email.header
 import email.utils
+import glob
 import html
 import imaplib
 import json
 import os
 import re
+import shutil
 import socket
 import ssl
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -53,7 +52,7 @@ ACCOUNT_LOCKS = {}  # account_id -> threading.Lock
 INBOX_CACHE_LOCK = threading.Lock()
 INBOX_CACHE = {}  # account_id -> {"fetched_at": str, "messages": list}
 OAUTH_FLOWS_LOCK = threading.Lock()
-OAUTH_FLOWS = {}  # flow_id -> dict
+OAUTH_FLOWS = {}  # flow_id -> dict (with per-flow Lock)
 
 IMAP_PRESETS = {
     "outlook.com": ("outlook.office365.com", 993, "Outlook"),
@@ -86,6 +85,43 @@ IMAP_PRESETS = {
 }
 
 
+def cleanup_old_temp_profiles():
+    """清理超过 2 小时的旧临时无痕浏览器目录，避免占用磁盘空间"""
+    try:
+        tmp_root = tempfile.gettempdir()
+        now = time.time()
+        for path in glob.glob(os.path.join(tmp_root, "mail_tool_oauth_*")):
+            try:
+                if os.path.isdir(path) and (now - os.path.getmtime(path)) > 7200:
+                    shutil.rmtree(path, ignore_errors=True)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def strip_invisible(s: str) -> str:
+    return re.sub(r"[\u200b\u200c\u200d\ufeff\r]", "", str(s or "")).strip()
+
+
+def clean_email_field(val: str) -> str:
+    s = strip_invisible(val)
+    s = re.sub(r"^(?:邮箱|電郵|账号|帐号|帳號|用户名|email|e-mail|mail|account|user|username)\s*[:：=]\s*", "", s, flags=re.IGNORECASE).strip()
+    m = re.search(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", s)
+    return m.group(0) if m else s
+
+
+def clean_password_field(val: str) -> str:
+    s = strip_invisible(val)
+    s = re.sub(r"^(?:密码|密碼|授权码|授權碼|口令|password|pass|pwd|auth\s*code)\s*[:：=]\s*", "", s, flags=re.IGNORECASE).strip()
+    return s
+
+
+def is_outlook_domain(email_addr: str) -> bool:
+    e = clean_email_field(email_addr).lower()
+    return any(e.endswith("@" + d) for d in ("outlook.com", "hotmail.com", "live.com", "msn.com"))
+
+
 def get_account_lock(acc_id: str) -> threading.Lock:
     with ACCOUNT_LOCKS_GUARD:
         lock = ACCOUNT_LOCKS.get(acc_id)
@@ -93,20 +129,6 @@ def get_account_lock(acc_id: str) -> threading.Lock:
             lock = threading.Lock()
             ACCOUNT_LOCKS[acc_id] = lock
         return lock
-
-
-def clean_email_field(val: str) -> str:
-    s = str(val or "").strip()
-    # 自动剥离常见中文/英文标签前缀，如 "邮箱：" "账号:" "email:"
-    s = re.sub(r"^(?:邮箱|账号|帐号|用户名|email|e-mail|mail|account|user|username)\s*[:：=]\s*", "", s, flags=re.IGNORECASE).strip()
-    m = re.search(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", s)
-    return m.group(0) if m else s
-
-
-def clean_password_field(val: str) -> str:
-    s = str(val or "").strip()
-    s = re.sub(r"^(?:密码|授权码|口令|password|pass|pwd|auth\s*code)\s*[:：=]\s*", "", s, flags=re.IGNORECASE).strip()
-    return s
 
 
 def detect_provider(email_addr: str, custom_host: str = "", custom_port: int = 993):
@@ -149,7 +171,6 @@ def save_data(data):
                 return
             except PermissionError:
                 time.sleep(0.05 * (attempt + 1))
-        # 最后兜底直接覆写
         try:
             with open(DATA_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
@@ -159,6 +180,25 @@ def save_data(data):
                     os.remove(tmp_path)
             except Exception:
                 pass
+
+
+def decode_bytes_smart(payload: bytes, charset: str = "") -> str:
+    if not payload:
+        return ""
+    candidates = [charset, "utf-8", "gb18030", "latin-1"]
+    seen = set()
+    for enc in candidates:
+        if not enc:
+            continue
+        enc_l = enc.lower()
+        if enc_l in seen:
+            continue
+        seen.add(enc_l)
+        try:
+            return payload.decode(enc_l)
+        except Exception:
+            continue
+    return payload.decode("utf-8", errors="replace")
 
 
 def decode_mime_header(raw_val: str) -> str:
@@ -171,11 +211,7 @@ def decode_mime_header(raw_val: str) -> str:
     result = []
     for chunk, charset in parts:
         if isinstance(chunk, bytes):
-            enc = charset or "utf-8"
-            try:
-                result.append(chunk.decode(enc, errors="replace"))
-            except LookupError:
-                result.append(chunk.decode("utf-8", errors="replace"))
+            result.append(decode_bytes_smart(chunk, charset or ""))
         else:
             result.append(str(chunk))
     return "".join(result).strip()
@@ -195,13 +231,12 @@ def strip_html(raw_html: str) -> str:
 
 
 def extract_verification_code(subject: str, text_body: str):
-    """高精度提取中/英/日文验证码（自动过滤页脚邮编如 Redmond WA 98052、年份、色值与纯通知邮件）"""
+    """高精度提取简/繁/英/日/韩文验证码（过滤页脚邮编、年份、色值、纯通知邮件）"""
     combined = f"{subject}\n{text_body}"
     cleaned = re.sub(r"https?://\S+", " ", combined)
     cleaned = re.sub(r"#[0-9a-fA-F]{3,8}\b", " ", cleaned)
     cleaned = re.sub(r"\b\d+(?:px|em|rem|pt|%)\b", " ", cleaned, flags=re.IGNORECASE)
-    # 过滤常见美国公司页脚邮编（如 Microsoft Redmond, WA 98052 / Google CA 94043 等）
-    cleaned = re.sub(r"\b(?:WA|CA|NY|TX|MA|IL|FL)\s+\d{5}(?:-\d{4})?\b", " ", cleaned)
+    cleaned = re.sub(r"\b(?:WA|CA|NY|TX|MA|IL|FL|OR|NJ|VA|GA)\s+\d{5}(?:-\d{4})?\b", " ", cleaned)
     cleaned = re.sub(r"Redmond,?\s*WA\s*98052", " ", cleaned, flags=re.IGNORECASE)
 
     blacklist_words = {
@@ -228,23 +263,22 @@ def extract_verification_code(subject: str, text_body: str):
             return False
         return True
 
-    # 1. 带横杠的 6~8 位验证码（如 123-456 / 1234-5678）
+    # 1. 带横杠/空格的 6~8 位验证码（如 123-456 / 1234-5678）
     kw_hyphen_patterns = [
-        r"(?:验证码|校验码|动态码|安全码|安全代码|确认码|code|otp|passcode|pin|コード)\s*(?:为|是|is|：|:|-|「)?\s*[\[\(【「\"'`\*]?(\d{3}[-\s]\d{3}|\d{4}[-\s]\d{4})[\]\)】」\"'`\*]?",
+        r"(?:验证码|驗證碼|校验码|动态码|安全码|安全代码|确认码|code|otp|passcode|pin|コード|인증번호)\s*(?:为|是|為|is|：|:|-|「)?\s*[\[\(【「\"'`\*]?(\d{3}[-\s]\d{3}|\d{4}[-\s]\d{4})[\]\)】」\"'`\*]?",
     ]
     for pat in kw_hyphen_patterns:
         for m in re.finditer(pat, cleaned, re.IGNORECASE):
-            raw = m.group(1).strip()
-            compact = re.sub(r"[\s\-]", "", raw)
+            compact = re.sub(r"[\s\-]", "", m.group(1).strip())
             if is_valid_code(compact):
                 return compact
 
-    # 2. 强关键词匹配（中/英/日文，支持换行后紧跟验证码）
+    # 2. 强关键词匹配（简/繁/英/日/韩，支持换行后紧跟验证码）
     kw_patterns = [
-        r"(?:验证码|校验码|动态码|安全码|安全代码|确认码|一次性代码|登录码|激活码|认证码|提取码|口令)\s*(?:为|是|：|:|为：|是：)?\s*[\r\n]*\s*[\[\(【「\"'`\*]?([A-Za-z0-9]{4,8})[\]\)】」\"'`\*]?",
-        r"(?:確認コード|認証コード|セキュリティコード|コード)\s*[:：は]?\s*[\r\n]*\s*[「『\[\(\"'`\*]?([A-Za-z0-9]{4,8})[」』\]\)\"'`\*]?",
-        r"(?:verification\s*code|security\s*code|passcode|one[- ]time\s*(?:code|password|passcode)|login\s*code|sign[- ]?in\s*code|confirmation\s*code|auth(?:entication)?\s*code|access\s*code|otp|pin\s*code|your\s*code)\s*(?:is|:|：|-)?\s*[\r\n]*\s*[\[\(\"'`\*]?([A-Za-z0-9]{4,8})[\]\)\"'`\*]?",
-        r"(?:代码|Code|CODE)\s*[:：]\s*([A-Za-z0-9]{4,8})",
+        r"(?:验证码|驗證碼|校验码|校驗碼|动态码|動態碼|安全码|安全碼|安全代码|安全代碼|确认码|確認碼|一次性代码|登录码|登入碼|激活码|认证码|提取码|口令)\s*(?:为|是|為|：|:|为：|是：)?\s*[\r\n]*\s*[\[\(【「\"'`\*]?([A-Za-z0-9]{4,8})[\]\)】」\"'`\*]?",
+        r"(?:確認コード|認証コード|セキュリティコード|コード|인증번호|확인\s*코드)\s*[:：は]?\s*[\r\n]*\s*[「『\[\(\"'`\*]?([A-Za-z0-9]{4,8})[」』\]\)\"'`\*]?",
+        r"(?:verification\s*code|security\s*code|single[- ]use\s*code|passcode|one[- ]time\s*(?:code|password|passcode)|login\s*code|sign[- ]?in\s*code|confirmation\s*code|auth(?:entication)?\s*code|access\s*code|otp|pin\s*code|your\s*code)\s*(?:is|:|：|-)?\s*[\r\n]*\s*[\[\(\"'`\*]?([A-Za-z0-9]{4,8})[\]\)\"'`\*]?",
+        r"(?:代码|代碼|Code|CODE)\s*[:：]\s*([A-Za-z0-9]{4,8})",
     ]
     for pat in kw_patterns:
         for m in re.finditer(pat, cleaned, re.IGNORECASE):
@@ -252,18 +286,18 @@ def extract_verification_code(subject: str, text_body: str):
             if is_valid_code(cand):
                 return cand
 
-    # 排除纯安全通知邮件（如 New sign-in detected / New app connected / security info added），避免误抓页脚数字
+    # 排除纯安全提醒/登录通知邮件，避免误抓页脚数字
     is_alert_only = bool(re.search(
-        r"new\s+sign[- ]?in\s+detected|new\s+app\(s\)\s+connected|security\s+info\s+was\s+added|unusual\s+sign[- ]?in|新しいデバイスでログイン",
+        r"new\s+sign[- ]?in\s+detected|new\s+app\(s\)\s+connected|security\s+info\s+was\s+added|unusual\s+sign[- ]?in|新しいデバイスでログイン|新设备登录|安全信息已更改",
         subject or "",
         re.IGNORECASE,
     ))
     if is_alert_only:
         return ""
 
-    # 3. 主题/正文明显与验证码相关时，提取独立数字码（优先 6 位，其次 4-8 位）
+    # 3. 兜底：主题或正文明显为验证邮件时，提取独立数字码
     is_verify_mail = bool(re.search(
-        r"验证|校验|安全码|安全代码|动态码|一次性|確認コード|認証コード|コード|verify|verification|code|otp|passcode|two-factor|2fa",
+        r"验证|驗證|校验|安全码|安全代码|动态码|一次性|確認コード|認証コード|コード|인증|verify|verification|code|otp|passcode|two-factor|2fa",
         combined,
         re.IGNORECASE,
     ))
@@ -328,11 +362,7 @@ def parse_email_message(raw_bytes: bytes, uid_str: str = "", folder_label: str =
             payload = part.get_payload(decode=True)
             if payload is None:
                 continue
-            charset = part.get_content_charset() or "utf-8"
-            try:
-                decoded = payload.decode(charset, errors="replace")
-            except LookupError:
-                decoded = payload.decode("utf-8", errors="replace")
+            decoded = decode_bytes_smart(payload, part.get_content_charset() or "")
             if ctype == "text/plain":
                 text_parts.append(decoded)
             elif ctype == "text/html":
@@ -340,11 +370,7 @@ def parse_email_message(raw_bytes: bytes, uid_str: str = "", folder_label: str =
     else:
         payload = msg.get_payload(decode=True)
         if payload is not None:
-            charset = msg.get_content_charset() or "utf-8"
-            try:
-                decoded = payload.decode(charset, errors="replace")
-            except LookupError:
-                decoded = payload.decode("utf-8", errors="replace")
+            decoded = decode_bytes_smart(payload, msg.get_content_charset() or "")
             if msg.get_content_type() == "text/html":
                 html_parts.append(decoded)
             else:
@@ -373,74 +399,7 @@ def parse_email_message(raw_bytes: bytes, uid_str: str = "", folder_label: str =
     }
 
 
-def _background_poll_device_flow(flow_id: str, interval: int = 5):
-    """后台守护线程持续轮询微软授权结果，即使前端弹窗关闭去别的邮箱看验证码也能自动完成绑定！"""
-    wait_sec = max(3, min(10, int(interval or 5)))
-    while True:
-        time.sleep(wait_sec)
-        res = poll_microsoft_device_flow(flow_id)
-        status = res.get("status")
-        if status == "authorized":
-            acc_id = res.get("account_id")
-            if acc_id:
-                try:
-                    data = load_data()
-                    target = next((a for a in data["accounts"] if a["id"] == acc_id), None)
-                    if target:
-                        fetch_res = fetch_account_emails_isolated(dict(target), limit=30, include_junk=True)
-                        update_account_fetch_state(acc_id, fetch_res)
-                except Exception:
-                    pass
-            return
-        if status != "pending":
-            return
-
-
-def start_microsoft_device_flow(account_id: str, client_id: str = ""):
-    cid = (client_id or MS_PUBLIC_CLIENT_ID).strip()
-    payload = urllib.parse.urlencode({
-        "client_id": cid,
-        "scope": MS_IMAP_SCOPE,
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
-        data=payload,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8", errors="replace"))
-    flow_id = uuid.uuid4().hex[:12]
-    interval = int(data.get("interval", 5))
-    with OAUTH_FLOWS_LOCK:
-        now = time.time()
-        for k in list(OAUTH_FLOWS.keys()):
-            if OAUTH_FLOWS[k]["expires_at"] < now:
-                OAUTH_FLOWS.pop(k, None)
-        OAUTH_FLOWS[flow_id] = {
-            "account_id": account_id,
-            "device_code": data["device_code"],
-            "client_id": cid,
-            "expires_at": now + int(data.get("expires_in", 900)),
-            "result": None,
-        }
-    threading.Thread(
-        target=_background_poll_device_flow,
-        args=(flow_id, interval),
-        daemon=True,
-    ).start()
-    return {
-        "ok": True,
-        "flow_id": flow_id,
-        "user_code": data.get("user_code", ""),
-        "verification_uri": data.get("verification_uri") or "https://www.microsoft.com/link",
-        "interval": interval,
-        "message": data.get("message", ""),
-    }
-
-
 def get_outlook_token_owner(access_token: str) -> str:
-    """查询该 OAuth2 access_token 实际对应的微软邮箱地址，防止浏览器串号绑定错误"""
     try:
         req = urllib.request.Request(
             "https://outlook.office.com/api/v2.0/me",
@@ -455,7 +414,6 @@ def get_outlook_token_owner(access_token: str) -> str:
 
 
 def fetch_via_outlook_rest_api(access_token: str, limit: int = 30, include_junk: bool = True):
-    """通过 Outlook REST API v2.0 直接拉取收件箱与垃圾箱（无需开启 IMAP，速度更快）"""
     folders = [("inbox", "收件箱")]
     if include_junk:
         folders.append(("junkemail", "垃圾箱"))
@@ -517,91 +475,185 @@ def fetch_via_outlook_rest_api(access_token: str, limit: int = 30, include_junk:
     return messages[:limit]
 
 
+def _background_poll_device_flow(flow_id: str, interval: int = 5):
+    """后台守护线程持续轮询微软授权结果，即使前端弹窗关闭/切去别的邮箱看码也能自动绑定"""
+    wait_sec = max(3, min(10, int(interval or 5)))
+    while True:
+        time.sleep(wait_sec)
+        res = poll_microsoft_device_flow(flow_id)
+        status = res.get("status")
+        if status == "authorized":
+            acc_id = res.get("account_id")
+            if acc_id:
+                try:
+                    data = load_data()
+                    target = next((a for a in data["accounts"] if a["id"] == acc_id), None)
+                    if target:
+                        fetch_res = fetch_account_emails_isolated(dict(target), limit=30, include_junk=True)
+                        update_account_fetch_state(acc_id, fetch_res)
+                except Exception:
+                    pass
+            return
+        if status != "pending":
+            return
+
+
+def start_microsoft_device_flow(account_id: str, client_id: str = ""):
+    cid = (client_id or MS_PUBLIC_CLIENT_ID).strip()
+    payload = urllib.parse.urlencode({
+        "client_id": cid,
+        "scope": MS_IMAP_SCOPE,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    flow_id = uuid.uuid4().hex[:12]
+    interval = int(data.get("interval", 5))
+    with OAUTH_FLOWS_LOCK:
+        now = time.time()
+        for k in list(OAUTH_FLOWS.keys()):
+            if OAUTH_FLOWS[k]["expires_at"] < now:
+                OAUTH_FLOWS.pop(k, None)
+        OAUTH_FLOWS[flow_id] = {
+            "account_id": account_id,
+            "device_code": data["device_code"],
+            "client_id": cid,
+            "expires_at": now + int(data.get("expires_in", 900)),
+            "result": None,
+            "lock": threading.Lock(),
+        }
+    threading.Thread(
+        target=_background_poll_device_flow,
+        args=(flow_id, interval),
+        daemon=True,
+    ).start()
+    return {
+        "ok": True,
+        "flow_id": flow_id,
+        "user_code": data.get("user_code", ""),
+        "verification_uri": data.get("verification_uri") or "https://www.microsoft.com/link",
+        "interval": interval,
+        "message": data.get("message", ""),
+    }
+
+
 def poll_microsoft_device_flow(flow_id: str):
     with OAUTH_FLOWS_LOCK:
         flow = OAUTH_FLOWS.get(flow_id)
     if not flow:
         return {"ok": False, "status": "expired", "error": "授权会话不存在或已过期，请重新发起"}
-    if flow.get("result") is not None:
-        return flow["result"]
-    if time.time() > flow["expires_at"]:
-        with OAUTH_FLOWS_LOCK:
-            OAUTH_FLOWS.pop(flow_id, None)
-        return {"ok": False, "status": "expired", "error": "授权码已过期，请重新点击授权"}
 
-    payload = urllib.parse.urlencode({
-        "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-        "client_id": flow["client_id"],
-        "device_code": flow["device_code"],
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
-        data=payload,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            body = json.loads(resp.read().decode("utf-8", errors="replace"))
-        refresh_token = body.get("refresh_token", "")
-        access_token = body.get("access_token", "")
-        if not refresh_token:
-            return {"ok": False, "status": "error", "error": "未获取到 refresh_token"}
-
-        # 自动核对实际授权的微软邮箱，防止浏览器已登其他账号导致串号绑定
-        actual_email = get_outlook_token_owner(access_token) if access_token else ""
-        bound_acc_id = flow["account_id"]
-        bound_email = ""
-        rebound_note = ""
-
-        with DATA_LOCK:
-            data = load_data()
-            target_acc = next((a for a in data["accounts"] if a["id"] == flow["account_id"]), None)
-            if actual_email:
-                matched_acc = next((a for a in data["accounts"] if clean_email_field(a.get("email", "")).lower() == actual_email), None)
-                if matched_acc and (not target_acc or matched_acc["id"] != target_acc["id"]):
-                    target_acc = matched_acc
-                    bound_acc_id = matched_acc["id"]
-                    rebound_note = f"检测到浏览器登录的是 {actual_email}，已自动绑定到对应账号！"
-                elif target_acc and clean_email_field(target_acc.get("email", "")).lower() != actual_email:
-                    rebound_note = f"注意：浏览器实际登录的是 {actual_email}（与当前选中账号不同），已按实际登录账号绑定。"
-            if target_acc:
-                target_acc["client_id"] = flow["client_id"]
-                target_acc["refresh_token"] = refresh_token
-                target_acc["error"] = ""
-                bound_email = target_acc["email"]
-            save_data(data)
-        final_res = {
-            "ok": True,
-            "status": "authorized",
-            "account_id": bound_acc_id,
-            "bound_email": bound_email,
-            "actual_email": actual_email,
-            "note": rebound_note,
-        }
-        with OAUTH_FLOWS_LOCK:
-            if flow_id in OAUTH_FLOWS:
-                OAUTH_FLOWS[flow_id]["result"] = final_res
-                OAUTH_FLOWS[flow_id]["expires_at"] = time.time() + 120
-        return final_res
-    except urllib.error.HTTPError as e:
-        try:
-            err_body = json.loads(e.read().decode("utf-8", errors="replace"))
-        except Exception:
-            err_body = {}
-        err_code = err_body.get("error", "")
-        if err_code in ("authorization_pending", "slow_down"):
-            return {"ok": True, "status": "pending"}
-        if err_code in ("authorization_declined", "expired_token", "bad_verification_code"):
+    with flow["lock"]:
+        if flow.get("result") is not None:
+            return flow["result"]
+        if time.time() > flow["expires_at"]:
             with OAUTH_FLOWS_LOCK:
                 OAUTH_FLOWS.pop(flow_id, None)
-            return {"ok": False, "status": "expired", "error": err_body.get("error_description") or "授权被取消或已过期"}
-        return {"ok": False, "status": "error", "error": err_body.get("error_description") or str(e)}
-    except Exception as e:
-        return {"ok": False, "status": "error", "error": str(e)}
+            return {"ok": False, "status": "expired", "error": "授权码已过期，请重新点击授权"}
+
+        payload = urllib.parse.urlencode({
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+            "client_id": flow["client_id"],
+            "device_code": flow["device_code"],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
+            data=payload,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                body = json.loads(resp.read().decode("utf-8", errors="replace"))
+            refresh_token = body.get("refresh_token", "")
+            access_token = body.get("access_token", "")
+            if not refresh_token:
+                return {"ok": False, "status": "error", "error": "未获取到 refresh_token"}
+
+            actual_email = get_outlook_token_owner(access_token) if access_token else ""
+            bound_acc_id = flow["account_id"]
+            bound_email = ""
+            rebound_note = ""
+
+            with DATA_LOCK:
+                data = load_data()
+                target_acc = next((a for a in data["accounts"] if a["id"] == flow["account_id"]), None)
+                if actual_email:
+                    matched_acc = next(
+                        (a for a in data["accounts"] if clean_email_field(a.get("email", "")).lower() == actual_email),
+                        None,
+                    )
+                    if matched_acc and (not target_acc or matched_acc["id"] != target_acc["id"]):
+                        target_acc = matched_acc
+                        bound_acc_id = matched_acc["id"]
+                        rebound_note = f"检测到登录的是 {actual_email}，已自动绑定到对应账号！"
+                    elif target_acc and clean_email_field(target_acc.get("email", "")).lower() != actual_email:
+                        rebound_note = f"注意：实际登录的是 {actual_email}，已按实际登录账号绑定。"
+                if target_acc:
+                    target_acc["client_id"] = flow["client_id"]
+                    target_acc["refresh_token"] = refresh_token
+                    target_acc["status"] = "ok"
+                    target_acc["error"] = ""
+                    bound_email = target_acc["email"]
+                save_data(data)
+
+            final_res = {
+                "ok": True,
+                "status": "authorized",
+                "account_id": bound_acc_id,
+                "bound_email": bound_email,
+                "actual_email": actual_email,
+                "note": rebound_note,
+            }
+            flow["result"] = final_res
+            flow["expires_at"] = time.time() + 180
+            return final_res
+        except urllib.error.HTTPError as e:
+            try:
+                err_body = json.loads(e.read().decode("utf-8", errors="replace"))
+            except Exception:
+                err_body = {}
+            err_code = err_body.get("error", "")
+            if err_code in ("authorization_pending", "slow_down"):
+                return {"ok": True, "status": "pending"}
+            if err_code in ("authorization_declined", "expired_token", "bad_verification_code"):
+                fail_res = {"ok": False, "status": "expired", "error": err_body.get("error_description") or "授权被取消或已过期"}
+                flow["result"] = fail_res
+                flow["expires_at"] = time.time() + 30
+                return fail_res
+            return {"ok": False, "status": "error", "error": err_body.get("error_description") or str(e)}
+        except Exception as e:
+            return {"ok": False, "status": "error", "error": str(e)}
 
 
-def refresh_microsoft_token(client_id: str, refresh_token: str):
+def get_active_oauth_summary():
+    now = time.time()
+    pending = 0
+    recent_authorized = []
+    with OAUTH_FLOWS_LOCK:
+        for fid, f in list(OAUTH_FLOWS.items()):
+            if f["expires_at"] < now:
+                OAUTH_FLOWS.pop(fid, None)
+                continue
+            res = f.get("result")
+            if res is None:
+                pending += 1
+            elif res.get("status") == "authorized":
+                recent_authorized.append({
+                    "flow_id": fid,
+                    "account_id": res.get("account_id"),
+                    "bound_email": res.get("bound_email"),
+                    "note": res.get("note", ""),
+                })
+    return {"ok": True, "pending": pending, "authorized": recent_authorized}
+
+
+def refresh_microsoft_token(client_id: str, refresh_token: str, account_id: str = ""):
     endpoints = [
         "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
         "https://login.microsoftonline.com/common/oauth2/v2.0/token",
@@ -632,6 +684,19 @@ def refresh_microsoft_token(client_id: str, refresh_token: str):
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     body = json.loads(resp.read().decode("utf-8", errors="replace"))
                     if body.get("access_token"):
+                        # 如果微软轮换下发了新 refresh_token，自动持久化防止旧令牌失效
+                        new_rt = body.get("refresh_token")
+                        if account_id and new_rt and new_rt != refresh_token:
+                            try:
+                                with DATA_LOCK:
+                                    d = load_data()
+                                    for a in d["accounts"]:
+                                        if a["id"] == account_id:
+                                            a["refresh_token"] = new_rt
+                                            break
+                                    save_data(d)
+                            except Exception:
+                                pass
                         return body["access_token"], scope
             except urllib.error.HTTPError as e:
                 try:
@@ -641,7 +706,7 @@ def refresh_microsoft_token(client_id: str, refresh_token: str):
                 last_err = err_txt
             except Exception as e:
                 last_err = str(e)
-    raise RuntimeError(f"微软 OAuth2 令牌刷新失败: {last_err[:240]}")
+    raise RuntimeError(f"微软 OAuth2 令牌刷新失败，请重新点击🔑授权: {last_err[:180]}")
 
 
 def fetch_via_graph_api(access_token: str, limit: int = 30, include_junk: bool = True):
@@ -659,10 +724,7 @@ def fetch_via_graph_api(access_token: str, limit: int = 30, include_junk: bool =
         )
         req = urllib.request.Request(
             url,
-            headers={
-                "Authorization": f"Bearer {access_token}",
-                "Accept": "application/json",
-            },
+            headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
             method="GET",
         )
         try:
@@ -758,7 +820,6 @@ def fetch_mailbox_messages(imap, mailbox_name: str, folder_label: str, limit: in
 
 def fetch_via_imap(email_addr: str, password: str, host: str, port: int, limit: int = 30, oauth_token: str = "", include_junk: bool = True):
     context = ssl.create_default_context()
-    # 使用每连接独立 timeout，严禁修改全局 socket.setdefaulttimeout
     imap = imaplib.IMAP4_SSL(host, port, ssl_context=context, timeout=20)
     try:
         if oauth_token:
@@ -770,10 +831,7 @@ def fetch_via_imap(email_addr: str, password: str, host: str, port: int, limit: 
         if any(d in host.lower() for d in ("163.com", "126.com", "yeah.net")):
             try:
                 imaplib.Commands["ID"] = ("AUTH", "SELECTED")
-                imap._simple_command(
-                    "ID",
-                    '("name" "MailCodeTool" "version" "2.0" "vendor" "DesktopTool")',
-                )
+                imap._simple_command("ID", '("name" "MailCodeTool" "version" "2.5" "vendor" "DesktopTool")')
             except Exception:
                 pass
 
@@ -795,7 +853,6 @@ def fetch_via_imap(email_addr: str, password: str, host: str, port: int, limit: 
 
 
 def fetch_account_emails_isolated(account: dict, limit: int = 30, include_junk: bool = True):
-    """带账号级独立锁的收信函数，防止同一账号并发重入"""
     acc_id = account.get("id", "")
     lock = get_account_lock(acc_id)
     with lock:
@@ -803,6 +860,7 @@ def fetch_account_emails_isolated(account: dict, limit: int = 30, include_junk: 
 
 
 def _fetch_account_emails_impl(account: dict, limit: int = 30, include_junk: bool = True):
+    acc_id = account.get("id", "")
     email_addr = clean_email_field(account.get("email") or "")
     password = clean_password_field(account.get("password") or "")
     client_id = (account.get("client_id") or "").strip()
@@ -815,11 +873,10 @@ def _fetch_account_emails_impl(account: dict, limit: int = 30, include_junk: boo
 
     host, port, provider = detect_provider(email_addr, custom_host, custom_port)
 
-    # 1. Microsoft OAuth2 (client_id + refresh_token)
+    # 1. Microsoft OAuth2 (Outlook REST v2.0 -> Graph API -> IMAP XOAUTH2 三级自动兜底)
     if client_id and refresh_token:
         try:
-            access_token, scope = refresh_microsoft_token(client_id, refresh_token)
-            # 优先使用 Outlook REST API v2.0（速度最快、无需手动开启 IMAP、且不依赖邮箱名匹配）
+            access_token, scope = refresh_microsoft_token(client_id, refresh_token, account_id=acc_id)
             try:
                 msgs = fetch_via_outlook_rest_api(access_token, limit=limit, include_junk=include_junk)
                 return build_fetch_result(msgs, provider, "Outlook REST")
@@ -839,7 +896,15 @@ def _fetch_account_emails_impl(account: dict, limit: int = 30, include_junk: boo
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    # 2. 标准 IMAP 登录
+    # 2. Outlook 未授权直接提示，不再发注定失败的普通密码 IMAP 请求
+    if is_outlook_domain(email_addr) and not custom_host:
+        return {
+            "ok": False,
+            "need_ms_oauth": True,
+            "error": "请点击「🔑 微软授权登录」授权一次，之后即可永久实时收信取码。",
+        }
+
+    # 3. 标准 IMAP 登录
     if not host:
         return {"ok": False, "error": "无法识别邮箱服务器，请在编辑中手动填写 IMAP 服务器地址"}
     if not password:
@@ -851,37 +916,19 @@ def _fetch_account_emails_impl(account: dict, limit: int = 30, include_junk: boo
     except imaplib.IMAP4.error as e:
         err_msg = str(e)
         low = err_msg.lower()
-        if "outlook.office365.com" in host.lower():
-            return {
-                "ok": False,
-                "need_ms_oauth": True,
-                "error": (
-                    "微软已停用 Outlook/Hotmail 的普通密码 IMAP 直连。"
-                    "请点击「🔑 微软授权登录」用你的账号密码授权一次，之后即可永久实时收信取码！"
-                ),
-            }
         if "qq.com" in host.lower():
-            return {
-                "ok": False,
-                "error": f"QQ邮箱登录失败：请确认已开启 IMAP 服务，并使用16位【授权码】而非QQ密码。（{err_msg[:100]}）",
-            }
+            return {"ok": False, "error": f"QQ邮箱登录失败：请确认已开启 IMAP 服务，并使用16位【授权码】而非QQ密码。（{err_msg[:90]}）"}
         if "163.com" in host.lower() or "126.com" in host.lower():
-            return {
-                "ok": False,
-                "error": f"网易邮箱登录失败：请确认已开启 IMAP 服务，并使用【授权密码】。（{err_msg[:100]}）",
-            }
+            return {"ok": False, "error": f"网易邮箱登录失败：请确认已开启 IMAP 服务，并使用【授权密码】。（{err_msg[:90]}）"}
         if "gmail.com" in host.lower():
-            return {
-                "ok": False,
-                "error": f"Gmail 登录失败：请开启两步验证后使用 16 位【应用专用密码(App Password)】。（{err_msg[:100]}）",
-            }
+            return {"ok": False, "error": f"Gmail 登录失败：请开启两步验证后使用 16 位【应用专用密码】。（{err_msg[:90]}）"}
         if "authentication" in low or "login" in low or "invalid" in low:
-            return {"ok": False, "error": f"账号或密码/授权码错误：{err_msg[:140]}"}
-        return {"ok": False, "error": f"IMAP 错误：{err_msg[:160]}"}
+            return {"ok": False, "error": f"账号或密码/授权码错误：{err_msg[:130]}"}
+        return {"ok": False, "error": f"IMAP 错误：{err_msg[:150]}"}
     except (socket.timeout, TimeoutError):
         return {"ok": False, "error": f"连接 {host}:{port} 超时，请检查网络或代理设置"}
     except Exception as e:
-        return {"ok": False, "error": f"连接失败：{str(e)[:160]}"}
+        return {"ok": False, "error": f"连接失败：{str(e)[:150]}"}
 
 
 def build_fetch_result(messages: list, provider: str, mode: str):
@@ -907,12 +954,22 @@ def build_fetch_result(messages: list, provider: str, mode: str):
 
 
 def parse_batch_lines(raw_text: str):
+    """支持单行（---- / : / | / Tab / 空格 / 逗号）以及双行块（邮箱：...\n密码：...）"""
     uuid_re = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+    pass_line_re = re.compile(r"^(?:密码|密碼|授权码|授權碼|password|pass|pwd)\s*[:：=]\s*(.+)$", re.IGNORECASE)
+
     parsed = []
-    for raw_line in (raw_text or "").splitlines():
-        line = raw_line.strip()
+    lines = [strip_invisible(l) for l in (raw_text or "").splitlines()]
+    for line in lines:
         if not line or line.startswith("#"):
             continue
+
+        # 如果是紧跟在邮箱行后面的独立“密码：xxx”行，补给上一条账号（即使密码里包含 @ 也能正确识别）
+        pm = pass_line_re.match(line)
+        if pm and parsed and not parsed[-1].get("password"):
+            parsed[-1]["password"] = clean_password_field(pm.group(1))
+            continue
+
         if "----" in line:
             parts = [p.strip() for p in line.split("----")]
         elif "|" in line:
@@ -938,6 +995,7 @@ def parse_batch_lines(raw_text: str):
         remark = ""
 
         for item in parts[2:]:
+            item = strip_invisible(item)
             if not item:
                 continue
             if uuid_re.match(item) and not client_id:
@@ -983,8 +1041,13 @@ def update_account_fetch_state(acc_id: str, result: dict):
                     acc["latest_from"] = result.get("latest_code_from", "")
                     acc["latest_date"] = result.get("latest_code_date") or result.get("latest_date", "")
                 else:
-                    acc["status"] = "error"
-                    acc["error"] = result.get("error", "获取失败")
+                    # 未授权的 Outlook 保持 idle，不标成刺眼的红错
+                    if result.get("need_ms_oauth"):
+                        acc["status"] = "idle"
+                        acc["error"] = ""
+                    else:
+                        acc["status"] = "error"
+                        acc["error"] = result.get("error", "获取失败")
                     acc["fetched_at"] = datetime.now().strftime("%H:%M:%S")
                 break
         save_data(data)
@@ -1046,12 +1109,16 @@ class MailToolHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json({"ok": True, "service": "mail-code-tool", "version": "2.0"})
+            self._send_json({"ok": True, "service": "mail-code-tool", "version": "2.5"})
             return
 
         if path == "/api/accounts":
             data = load_data()
             self._send_json({"ok": True, "accounts": data["accounts"]})
+            return
+
+        if path == "/api/oauth/active":
+            self._send_json(get_active_oauth_summary())
             return
 
         if path == "/api/messages":
@@ -1086,12 +1153,12 @@ class MailToolHandler(BaseHTTPRequestHandler):
                 "id": uuid.uuid4().hex[:12],
                 "email": email_addr,
                 "password": clean_password_field(body.get("password") or ""),
-                "client_id": str(body.get("client_id") or "").strip(),
-                "refresh_token": str(body.get("refresh_token") or "").strip(),
-                "imap_host": str(body.get("imap_host") or "").strip(),
+                "client_id": strip_invisible(body.get("client_id") or ""),
+                "refresh_token": strip_invisible(body.get("refresh_token") or ""),
+                "imap_host": strip_invisible(body.get("imap_host") or ""),
                 "imap_port": port_val,
                 "provider": provider,
-                "remark": str(body.get("remark") or "").strip(),
+                "remark": strip_invisible(body.get("remark") or ""),
                 "latest_code": "",
                 "latest_subject": "",
                 "latest_from": "",
@@ -1115,7 +1182,7 @@ class MailToolHandler(BaseHTTPRequestHandler):
                 return
             with DATA_LOCK:
                 data = load_data()
-                existing_emails = {a["email"].lower(): idx for idx, a in enumerate(data["accounts"])}
+                existing_emails = {clean_email_field(a["email"]).lower(): idx for idx, a in enumerate(data["accounts"])}
                 added = 0
                 updated = 0
                 for item in items:
@@ -1123,7 +1190,9 @@ class MailToolHandler(BaseHTTPRequestHandler):
                     if key in existing_emails:
                         idx = existing_emails[key]
                         old = data["accounts"][idx]
-                        old["password"] = item["password"] or old.get("password", "")
+                        old["email"] = item["email"]
+                        if item["password"]:
+                            old["password"] = item["password"]
                         if item["client_id"]:
                             old["client_id"] = item["client_id"]
                         if item["refresh_token"]:
@@ -1149,16 +1218,17 @@ class MailToolHandler(BaseHTTPRequestHandler):
                         email_addr = clean_email_field(body.get("email") or acc["email"])
                         acc["email"] = email_addr
                         acc["password"] = clean_password_field(body.get("password", acc.get("password", "")))
-                        acc["client_id"] = str(body.get("client_id", acc.get("client_id", "")) or "").strip()
-                        acc["refresh_token"] = str(body.get("refresh_token", acc.get("refresh_token", "")) or "").strip()
-                        acc["imap_host"] = str(body.get("imap_host", acc.get("imap_host", "")) or "").strip()
+                        acc["client_id"] = strip_invisible(body.get("client_id", acc.get("client_id", "")) or "")
+                        acc["refresh_token"] = strip_invisible(body.get("refresh_token", acc.get("refresh_token", "")) or "")
+                        acc["imap_host"] = strip_invisible(body.get("imap_host", acc.get("imap_host", "")) or "")
                         try:
                             acc["imap_port"] = int(body.get("imap_port") or 993)
                         except Exception:
                             acc["imap_port"] = 993
-                        acc["remark"] = str(body.get("remark", acc.get("remark", "")) or "").strip()
+                        acc["remark"] = strip_invisible(body.get("remark", acc.get("remark", "")) or "")
                         _, _, provider = detect_provider(email_addr, acc["imap_host"], acc["imap_port"])
                         acc["provider"] = provider
+                        acc["error"] = ""
                         save_data(data)
                         self._send_json({"ok": True, "account": acc})
                         return
@@ -1204,7 +1274,6 @@ class MailToolHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "仅允许 https 链接"}, 400)
                 return
             opened = False
-            # 每次创建全新独立临时用户目录，彻底隔离所有 Cookie/会话（即使旧无痕窗口没关也绝不串号）
             profile_dir = tempfile.mkdtemp(prefix="mail_tool_oauth_")
             edge_paths = [
                 os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), r"Microsoft\Edge\Application\msedge.exe"),
@@ -1219,15 +1288,7 @@ class MailToolHandler(BaseHTTPRequestHandler):
             for p in edge_paths:
                 if p and os.path.isfile(p):
                     subprocess.Popen(
-                        [
-                            p,
-                            f"--user-data-dir={profile_dir}",
-                            "--no-first-run",
-                            "--no-default-browser-check",
-                            "--inprivate",
-                            "--window-size=560,720",
-                            url,
-                        ],
+                        [p, f"--user-data-dir={profile_dir}", "--no-first-run", "--no-default-browser-check", "--inprivate", "--window-size=560,720", url],
                         close_fds=True,
                     )
                     opened = True
@@ -1236,15 +1297,7 @@ class MailToolHandler(BaseHTTPRequestHandler):
                 for p in chrome_paths:
                     if p and os.path.isfile(p):
                         subprocess.Popen(
-                            [
-                                p,
-                                f"--user-data-dir={profile_dir}",
-                                "--no-first-run",
-                                "--no-default-browser-check",
-                                "--incognito",
-                                "--window-size=560,720",
-                                url,
-                            ],
+                            [p, f"--user-data-dir={profile_dir}", "--no-first-run", "--no-default-browser-check", "--incognito", "--window-size=560,720", url],
                             close_fds=True,
                         )
                         opened = True
@@ -1280,7 +1333,16 @@ class MailToolHandler(BaseHTTPRequestHandler):
                 limit = 20
             include_junk = bool(body.get("include_junk", True))
             data = load_data()
-            targets = [dict(a) for a in data["accounts"] if not ids or a["id"] in ids]
+            all_targets = [dict(a) for a in data["accounts"] if not ids or a["id"] in ids]
+            # 跳过未授权的 Outlook 账号，避免批量取码把它们全标红
+            skipped_unauth = 0
+            targets = []
+            for a in all_targets:
+                if is_outlook_domain(a.get("email", "")) and not a.get("imap_host") and not (a.get("client_id") and a.get("refresh_token")):
+                    skipped_unauth += 1
+                else:
+                    targets.append(a)
+
             results = {}
 
             def worker(acc):
@@ -1288,12 +1350,18 @@ class MailToolHandler(BaseHTTPRequestHandler):
                 update_account_fetch_state(acc["id"], res)
                 return acc["id"], res
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, max(1, len(targets)))) as ex:
-                for acc_id, res in ex.map(worker, targets):
-                    results[acc_id] = res
+            if targets:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, max(1, len(targets)))) as ex:
+                    for acc_id, res in ex.map(worker, targets):
+                        results[acc_id] = res
 
             fresh_accounts = load_data()["accounts"]
-            self._send_json({"ok": True, "results": results, "accounts": fresh_accounts})
+            self._send_json({
+                "ok": True,
+                "results": results,
+                "skipped_unauth": skipped_unauth,
+                "accounts": fresh_accounts,
+            })
             return
 
         self.send_error(404, "Not Found")
@@ -1305,12 +1373,13 @@ def is_port_in_use(port: int) -> bool:
 
 
 def main():
+    cleanup_old_temp_profiles()
     port = int(os.environ.get("MAIL_TOOL_PORT", DEFAULT_PORT))
     if is_port_in_use(port):
         print(f"服务已在 http://127.0.0.1:{port} 运行中")
         return
     server = ThreadingHTTPServer(("127.0.0.1", port), MailToolHandler)
-    print(f"邮箱批量取码工具已启动: http://127.0.0.1:{port}")
+    print(f"邮箱批量取码工具 v2.5 已启动: http://127.0.0.1:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -38,15 +38,8 @@
     line-height: 1.45;
   }
 
-  /* 整体壳子：顶部栏 + 三竖排主体 */
-  .app-shell {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    width: 100vw;
-  }
+  .app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
 
-  /* 顶部工具栏 */
   .topbar {
     height: 54px;
     flex-shrink: 0;
@@ -58,12 +51,7 @@
     justify-content: space-between;
     gap: 12px;
   }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .brand-icon {
     width: 32px;
     height: 32px;
@@ -80,14 +68,23 @@
   .brand-title { font-size: 15px; font-weight: 700; white-space: nowrap; }
   .brand-sub { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
 
-  .top-actions {
-    display: flex;
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .bg-oauth-pill {
+    display: none;
     align-items: center;
-    gap: 8px;
-    flex-wrap: nowrap;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 99px;
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
   }
+  .bg-oauth-pill.show { display: inline-flex; }
 
-  /* 通用按钮 */
   .btn {
     height: 32px;
     padding: 0 11px;
@@ -104,6 +101,7 @@
     gap: 5px;
     transition: all .14s;
     white-space: nowrap;
+    text-decoration: none;
   }
   .btn:hover { background: #f8fafc; border-color: #94a3b8; }
   .btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -131,13 +129,11 @@
   }
   .btn-icon:hover { background: #e2e8f0; color: var(--text); }
 
-  /* 三竖排主工作区 */
   .workspace {
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-columns: 320px 330px 1fr;
-    gap: 0;
     overflow: hidden;
   }
 
@@ -160,12 +156,7 @@
     flex-direction: column;
     gap: 8px;
   }
-  .col-title-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
+  .col-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .col-title {
     font-size: 13.5px;
     font-weight: 700;
@@ -182,14 +173,7 @@
     padding: 1px 7px;
     border-radius: 99px;
   }
-  .col-body {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 10px;
-  }
-
-  /* 滚动条美化 */
+  .col-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; }
   .col-body::-webkit-scrollbar { width: 7px; }
   .col-body::-webkit-scrollbar-track { background: transparent; }
   .col-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
@@ -207,7 +191,20 @@
   }
   .input-sm:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12); }
 
-  /* 第一竖排：账号卡片 */
+  .filter-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .pill-tab {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 99px;
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pill-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
   .acc-card {
     border: 1px solid var(--border);
     border-radius: 9px;
@@ -223,19 +220,8 @@
     background: var(--primary-soft);
     box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
   }
-  .acc-top {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 5px;
-  }
-  .status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    background: #cbd5e1;
-  }
+  .acc-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #cbd5e1; }
   .status-dot.ok { background: var(--success); }
   .status-dot.error { background: var(--danger); }
   .status-dot.loading { background: var(--primary); animation: pulse 1s infinite; }
@@ -250,21 +236,8 @@
     white-space: nowrap;
     flex: 1;
   }
-  .acc-meta {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    flex-wrap: wrap;
-    margin-bottom: 6px;
-  }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 6px;
-    border-radius: 99px;
-    font-size: 10.5px;
-    font-weight: 600;
-  }
+  .acc-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+  .badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 99px; font-size: 10.5px; font-weight: 600; }
   .badge-outlook { background: #e0f2fe; color: #0369a1; }
   .badge-qq { background: #fef3c7; color: #b45309; }
   .badge-163 { background: #fee2e2; color: #b91c1c; }
@@ -274,12 +247,7 @@
   .badge-junk { background: #ffedd5; color: #c2410c; }
   .badge-inbox { background: #e0f2fe; color: #0369a1; }
 
-  .acc-bottom {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-  }
+  .acc-bottom { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .pass-chip {
     font-family: Consolas, monospace;
     font-size: 11.5px;
@@ -301,43 +269,14 @@
     border: 1px solid #a7f3d0;
     padding: 1px 7px;
     border-radius: 5px;
-  }
-  .acc-err-mini {
-    font-size: 11px;
-    color: var(--danger);
-    margin-top: 4px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* 第二竖排：验证码专区 */
-  .live-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    flex-wrap: wrap;
-    font-size: 12px;
-  }
-  .select-xs {
-    height: 26px;
-    border: 1px solid var(--border-strong);
-    border-radius: 6px;
-    padding: 0 6px;
-    font-size: 12px;
-    background: #fff;
-    outline: none;
-  }
-  .check-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 11.5px;
-    color: var(--text-muted);
     cursor: pointer;
-    user-select: none;
   }
+  .acc-err-mini { font-size: 11px; color: var(--danger); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .live-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+  .select-xs { height: 26px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 6px; font-size: 12px; background: #fff; outline: none; }
+  .check-inline { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-muted); cursor: pointer; user-select: none; }
+
   .hero-code-card {
     background: linear-gradient(135deg, #ecfdf5, #f0fdf4);
     border: 1.5px solid #6ee7b7;
@@ -346,16 +285,7 @@
     margin-bottom: 12px;
     text-align: center;
   }
-  .hero-code-label {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: #047857;
-    margin-bottom: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-  }
+  .hero-code-label { font-size: 11.5px; font-weight: 600; color: #047857; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .hero-code-value {
     font-family: Consolas, "Courier New", monospace;
     font-size: 30px;
@@ -369,241 +299,51 @@
     transition: background .15s, transform .1s;
   }
   .hero-code-value:hover { background: #d1fae5; transform: scale(1.02); }
-  .hero-code-meta {
-    margin-top: 8px;
-    font-size: 11.5px;
-    color: #065f46;
-    word-break: break-word;
-  }
+  .hero-code-meta { margin-top: 8px; font-size: 11.5px; color: #065f46; word-break: break-word; }
 
-  .oauth-banner {
-    background: #eff6ff;
-    border: 1px solid #93c5fd;
-    border-radius: 10px;
-    padding: 12px;
-    margin-bottom: 12px;
-    font-size: 12px;
-    color: #1e3a8a;
-  }
-  .error-banner {
-    background: var(--danger-soft);
-    border: 1px solid #fecaca;
-    border-radius: 10px;
-    padding: 11px 12px;
-    margin-bottom: 12px;
-    font-size: 12px;
-    color: #991b1b;
-    line-height: 1.5;
-  }
-  .code-item {
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 9px 11px;
-    margin-bottom: 8px;
-    background: #fff;
-    cursor: pointer;
-    transition: border-color .14s, background .14s;
-  }
+  .oauth-banner { background: #eff6ff; border: 1px solid #93c5fd; border-radius: 10px; padding: 12px; margin-bottom: 12px; font-size: 12px; color: #1e3a8a; }
+  .error-banner { background: var(--danger-soft); border: 1px solid #fecaca; border-radius: 10px; padding: 11px 12px; margin-bottom: 12px; font-size: 12px; color: #991b1b; line-height: 1.5; }
+
+  .code-item { border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; margin-bottom: 8px; background: #fff; cursor: pointer; transition: border-color .14s, background .14s; }
   .code-item:hover { border-color: #6ee7b7; background: #f8fffb; }
-  .code-item-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-  .code-pill {
-    font-family: Consolas, monospace;
-    font-size: 15px;
-    font-weight: 800;
-    letter-spacing: 1px;
-    color: #065f46;
-    background: var(--success-soft);
-    border: 1px solid #a7f3d0;
-    padding: 2px 9px;
-    border-radius: 6px;
-  }
+  .code-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .code-pill { font-family: Consolas, monospace; font-size: 15px; font-weight: 800; letter-spacing: 1px; color: #065f46; background: var(--success-soft); border: 1px solid #a7f3d0; padding: 2px 9px; border-radius: 6px; }
 
-  /* 第三竖排：全部邮件列表 */
-  .filter-pills {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .pill-tab {
-    height: 26px;
-    padding: 0 10px;
-    border-radius: 99px;
-    border: 1px solid var(--border-strong);
-    background: #fff;
-    color: var(--text-muted);
-    font-size: 11.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .pill-tab.active {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: #fff;
-  }
-
-  .mail-card {
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px 14px;
-    margin-bottom: 9px;
-    transition: border-color .15s, box-shadow .15s;
-  }
+  .mail-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 9px; transition: border-color .15s, box-shadow .15s; }
   .mail-card:hover { border-color: #93c5fd; }
-  .mail-card.highlight {
-    border-color: var(--success);
-    box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2);
-  }
-  .mail-head {
-    cursor: pointer;
-  }
-  .mail-row1 {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 4px;
-  }
-  .mail-subject {
-    font-weight: 700;
-    font-size: 13.5px;
-    color: var(--text);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .mail-date {
-    font-size: 11.5px;
-    color: var(--text-muted);
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-  .mail-from {
-    font-size: 12px;
-    color: var(--text-muted);
-    margin-bottom: 5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .mail-preview {
-    font-size: 12.5px;
-    color: #475569;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .mail-detail {
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px dashed var(--border);
-    display: none;
-  }
+  .mail-card.highlight { border-color: var(--success); box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2); }
+  .mail-head { cursor: pointer; }
+  .mail-row1 { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+  .mail-subject { font-weight: 700; font-size: 13.5px; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .mail-date { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; flex-shrink: 0; }
+  .mail-from { font-size: 12px; color: var(--text-muted); margin-bottom: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mail-preview { font-size: 12.5px; color: #475569; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mail-detail { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); display: none; }
   .mail-card.expanded .mail-detail { display: block; }
-  .mail-text-box {
-    white-space: pre-wrap;
-    word-break: break-word;
-    font-size: 12.5px;
-    background: #f8fafc;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
-    max-height: 420px;
-    overflow-y: auto;
-    color: #1e293b;
-  }
-  .mail-iframe {
-    width: 100%;
-    height: 360px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: #fff;
-  }
+  .mail-text-box { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; max-height: 420px; overflow-y: auto; color: #1e293b; }
+  .mail-iframe { width: 100%; height: 360px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 
-  /* 空状态 */
-  .empty-box {
-    text-align: center;
-    padding: 36px 16px;
-    color: var(--text-muted);
-    font-size: 12.5px;
-  }
+  .empty-box { text-align: center; padding: 36px 16px; color: var(--text-muted); font-size: 12.5px; }
   .empty-box h4 { margin: 0 0 6px; font-size: 14px; color: var(--text); }
 
-  /* Spinner */
-  .spinner {
-    width: 12px;
-    height: 12px;
-    border: 2px solid rgba(255,255,255,0.4);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: spin .7s linear infinite;
-    display: inline-block;
-  }
+  .spinner { width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; display: inline-block; }
   .spinner-dark { border-color: rgba(37,99,235,0.2); border-top-color: var(--primary); }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* 弹窗 */
-  .modal-mask {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.48);
-    z-index: 60;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-  }
+  .modal-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.48); z-index: 60; display: none; align-items: center; justify-content: center; padding: 16px; }
   .modal-mask.open { display: flex; }
-  .modal {
-    width: 100%;
-    max-width: 540px;
-    background: #fff;
-    border-radius: 13px;
-    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
-    overflow: hidden;
-  }
-  .modal-header {
-    padding: 13px 16px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
+  .modal { width: 100%; max-width: 540px; background: #fff; border-radius: 13px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22); overflow: hidden; }
+  .modal-header { padding: 13px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
   .modal-title { font-size: 14.5px; font-weight: 700; }
   .modal-body { padding: 15px 16px; max-height: 75vh; overflow-y: auto; }
-  .modal-footer {
-    padding: 11px 16px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    background: #f8fafc;
-  }
+  .modal-footer { padding: 11px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; align-items: center; gap: 8px; background: #f8fafc; }
   .form-group { margin-bottom: 11px; }
   .form-label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #334155; }
-  .form-input, .form-textarea {
-    width: 100%;
-    padding: 8px 10px;
-    border: 1px solid var(--border-strong);
-    border-radius: 7px;
-    font-size: 13px;
-    font-family: inherit;
-    outline: none;
-  }
+  .form-input, .form-textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 7px; font-size: 13px; font-family: inherit; outline: none; }
   .form-textarea { min-height: 160px; font-family: Consolas, monospace; resize: vertical; }
   .form-input:focus, .form-textarea:focus { border-color: var(--primary); }
   .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-  /* Toast */
   .toast {
     position: fixed;
     bottom: 20px;
@@ -623,47 +363,46 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-  @media (max-width: 1024px) {
-    .workspace { grid-template-columns: 270px 280px 1fr; }
-  }
+  @media (max-width: 1024px) { .workspace { grid-template-columns: 270px 280px 1fr; } }
 </style>
 </head>
 <body>
 <div class="app-shell">
-  <!-- 顶部栏 -->
   <div class="topbar">
     <div class="brand">
       <div class="brand-icon">@</div>
       <div>
         <div class="brand-title">邮箱批量登录与实时取码工作台</div>
-        <div class="brand-sub">左栏账号 · 中栏验证码 · 右栏全部邮件（独立滚动 / 实时更新 / 含垃圾箱）</div>
+        <div class="brand-sub">左栏账号 · 中栏验证码 · 右栏全部邮件（独立隔离 / 实时更新 / 含垃圾箱）</div>
       </div>
     </div>
     <div class="top-actions">
+      <span id="bgOAuthPill" class="bg-oauth-pill"><span class="spinner spinner-dark"></span><span id="bgOAuthText">后台等待授权</span></span>
       <button class="btn" onclick="openAddModal()">+ 添加单个</button>
       <button class="btn btn-primary" onclick="openImportModal()">批量导入</button>
       <button id="btnBatchFetch" class="btn btn-success" onclick="batchFetch()">⚡ 一键全部取码</button>
-      <button class="btn" onclick="exportAccounts()">导出</button>
+      <button class="btn" onclick="exportAccounts()">导出备份</button>
       <button id="btnBatchDel" class="btn btn-danger" style="display:none" onclick="deleteSelected()">删除已选</button>
     </div>
   </div>
 
-  <!-- 三竖排主工作区 -->
   <div class="workspace">
     <!-- 第一竖排：账号列表 -->
     <section class="col">
       <div class="col-header">
         <div class="col-title-row">
-          <div class="col-title">
-            ① 邮箱账号
-            <span id="statTotal" class="col-count">0</span>
-          </div>
+          <div class="col-title">① 邮箱账号 <span id="statTotal" class="col-count">0</span></div>
           <label class="check-inline">
             <input id="selectAllBox" type="checkbox" onchange="toggleSelectAll(this.checked)" />
             全选
           </label>
         </div>
         <input id="searchAccountInput" class="input-sm" type="text" placeholder="搜索邮箱 / 备注 / 邮箱类型..." oninput="renderCol1()" />
+        <div class="filter-pills">
+          <button id="accFilterAll" class="pill-tab active" onclick="setAccFilter('all')">全部</button>
+          <button id="accFilterReady" class="pill-tab" onclick="setAccFilter('ready')">可用/已授权</button>
+          <button id="accFilterUnauth" class="pill-tab" onclick="setAccFilter('unauth')">待授权</button>
+        </div>
       </div>
       <div id="col1Body" class="col-body"></div>
     </section>
@@ -672,10 +411,7 @@
     <section class="col">
       <div class="col-header">
         <div class="col-title-row">
-          <div class="col-title">
-            ② 验证码专区
-            <span id="codeCountBadge" class="col-count">0</span>
-          </div>
+          <div class="col-title">② 验证码专区 <span id="codeCountBadge" class="col-count">0</span></div>
           <button id="btnFetchActive" class="btn btn-primary btn-xs" onclick="fetchActive(false)">⚡ 刷新</button>
         </div>
         <div class="live-bar">
@@ -684,16 +420,16 @@
             <select id="autoRefreshSelect" class="select-xs" onchange="setAutoRefresh(this.value)">
               <option value="0">关闭</option>
               <option value="5">每 5 秒</option>
-              <option value="10" selected>每 10 秒</option>
+              <option value="10">每 10 秒</option>
               <option value="30">每 30 秒</option>
             </select>
           </div>
           <label class="check-inline" title="同时扫描收件箱和垃圾箱，避免验证码进垃圾箱漏看">
-            <input id="includeJunkBox" type="checkbox" checked onchange="if(activeId) fetchActive(false)" />
+            <input id="includeJunkBox" type="checkbox" checked onchange="savePrefs(); if(activeId) fetchActive(false)" />
             含垃圾箱
           </label>
           <label class="check-inline" title="实时监控检测到新验证码时自动复制到剪贴板">
-            <input id="autoCopyBox" type="checkbox" checked />
+            <input id="autoCopyBox" type="checkbox" checked onchange="savePrefs()" />
             新码自动复制
           </label>
         </div>
@@ -712,7 +448,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
             <span id="liveStatusText" style="font-size:11.5px;color:var(--text-muted);"></span>
-            <button id="btnLoadMore" class="btn btn-xs" onclick="loadMoreEmails()" title="拉取最近 60 封邮件">加载更多</button>
+            <button id="btnLoadMore" class="btn btn-xs" onclick="loadMoreEmails()" title="拉取更多历史邮件">加载更多</button>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -738,14 +474,14 @@
     </div>
     <div class="modal-body">
       <div style="background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;border-radius:8px;padding:9px 11px;font-size:12px;line-height:1.55;margin-bottom:10px;">
-        <strong>每行一个账号，自动识别格式：</strong><br/>
-        • <code>邮箱----密码</code>（也支持 <code>:</code> / <code>|</code> / 空格 / Tab）<br/>
-        • Outlook OAuth2：<code>邮箱----密码----client_id----refresh_token</code><br/>
-        • 若 Outlook 只有账号密码，导入后点击 <strong>🔑 微软授权登录</strong> 一次即可永久实时收信
+        <strong>自动识别多种常见格式（自动清理“邮箱：/密码：”等前缀）：</strong><br/>
+        • 单行：<code>邮箱----密码</code>（也支持 <code>:</code> / <code>|</code> / 空格 / Tab / 逗号）<br/>
+        • 双行：第一行 <code>邮箱：xxx</code>，第二行 <code>密码：yyy</code><br/>
+        • Outlook OAuth2：<code>邮箱----密码----client_id----refresh_token</code>
       </div>
       <div class="form-group" style="margin-bottom:0">
         <label class="form-label">粘贴账号列表</label>
-        <textarea id="importText" class="form-textarea" placeholder="test1@outlook.com----MyPass123&#10;test2@qq.com----abcdefghijklmnop&#10;test3@163.com----AUTH123456"></textarea>
+        <textarea id="importText" class="form-textarea" placeholder="test1@outlook.com----MyPass123&#10;邮箱：test2@qq.com 密码：abcdefghijklmnop&#10;test3@163.com:AUTH123456"></textarea>
       </div>
     </div>
     <div class="modal-footer">
@@ -811,7 +547,7 @@
 
 <!-- 微软 OAuth2 设备码一键授权弹窗 -->
 <div id="oauthModal" class="modal-mask" onclick="if(event.target===this) closeOAuthModal()">
-  <div class="modal" style="max-width:460px;">
+  <div class="modal" style="max-width:470px;">
     <div class="modal-header">
       <div class="modal-title">🔑 微软 Outlook 账号密码一键授权</div>
       <button class="btn-icon" onclick="closeOAuthModal()">✕</button>
@@ -820,23 +556,23 @@
       <div id="oauthEmailLabel" style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;"></div>
       <div id="oauthCredButtons" style="display:flex;justify-content:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;"></div>
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.6;">
-        1. 点击下方蓝色按钮，会自动弹出<strong>全新无痕隔离窗口</strong>（不会串号！）<br/>
-        2. 粘贴 8 位设备授权码，再用上方「复制邮箱 / 复制密码」登录当前账号<br/>
-        3. 授权完成后本窗口会自动关闭并永久保存令牌
+        1. 点击蓝色按钮会弹出<strong>全新独立隔离窗口</strong>（绝不串号）<br/>
+        2. 粘贴 8 位设备码 → 再用上方按钮复制邮箱和密码登录<br/>
+        3. 若需去别的邮箱看备用验证码，可随时点下方「后台等待」关掉此弹窗
       </div>
       <div id="oauthUserCode" onclick="copyText(this.textContent.trim(), '设备授权码')"
            style="font-family:Consolas,monospace;font-size:28px;font-weight:800;letter-spacing:4px;background:#eff6ff;border:1.5px dashed #3b82f6;color:#1d4ed8;padding:10px 18px;border-radius:10px;display:inline-block;cursor:pointer;margin-bottom:12px;"
            title="点击复制授权码">--------</div>
       <div style="display:flex;justify-content:center;gap:8px;margin-bottom:14px;">
         <button class="btn" onclick="copyText(document.getElementById('oauthUserCode').textContent.trim(), '设备授权码')">复制授权码</button>
-        <button id="oauthOpenBtn" class="btn btn-primary" onclick="openOAuthIncognito()">🔒 无痕打开微软登录页 ↗</button>
+        <button id="oauthOpenBtn" class="btn btn-primary" onclick="openOAuthIncognito()">🔒 独立无痕打开微软登录页 ↗</button>
       </div>
       <div id="oauthPollStatus" style="font-size:12px;color:var(--primary);display:flex;align-items:center;justify-content:center;gap:6px;">
         <span class="spinner spinner-dark"></span> 正在等待你在微软页面完成登录授权...
       </div>
     </div>
     <div class="modal-footer">
-      <span style="font-size:11.5px;color:var(--text-muted);margin-right:auto;">可随时关闭此弹窗去别的邮箱看验证码，后台会继续自动接收授权</span>
+      <span style="font-size:11.5px;color:var(--text-muted);margin-right:auto;">关闭弹窗不影响授权，后台会自动完成绑定</span>
       <button class="btn" onclick="closeOAuthModal()">后台等待</button>
     </div>
   </div>
@@ -851,36 +587,46 @@ let selectedIds = new Set();
 let revealedPassIds = new Set();
 let loadingIds = new Set();
 let inboxCache = {};      // id -> messages[]
-let lastKnownCode = {};   // id -> code (用于检测实时新码)
+let msgMapByUid = {};     // uid -> message object (安全取码，彻底规避 inline JS 转义问题)
+let lastKnownCode = {};   // id -> code
 let expandedUids = new Set();
 let htmlViewUids = new Set();
+let accFilter = "all";    // all | ready | unauth
 let mailFilter = "all";   // all | code | junk
 let currentLimit = 30;
 let autoRefreshSec = 10;
 let autoRefreshTimer = null;
 let oauthPollTimer = null;
+let bgOAuthWatcher = null;
+let notifiedFlowIds = new Set();
 let currentOAuthFlowId = null;
 let currentOAuthAccId = null;
 let currentOAuthUrl = "https://www.microsoft.com/link";
-
-async function openOAuthIncognito() {
-  const code = document.getElementById("oauthUserCode").textContent.trim();
-  if (code && code !== "--------" && code !== "获取中...") {
-    copyText(code, "设备授权码");
-  }
-  const res = await api("/api/open_incognito", "POST", { url: currentOAuthUrl });
-  if (!res.ok) {
-    window.open(currentOAuthUrl, "_blank", "noopener,noreferrer");
-    showToast(res.error || "已使用普通标签页打开");
-  } else {
-    showToast("已为你打开隔离无痕窗口，直接 Ctrl+V 粘贴授权码即可");
-  }
-}
 
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, c => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
+}
+
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem("mail_tool_prefs_v25") || "{}");
+    if (p.autoRefreshSec !== undefined) autoRefreshSec = Number(p.autoRefreshSec) || 0;
+    document.getElementById("autoRefreshSelect").value = String(autoRefreshSec);
+    if (p.includeJunk !== undefined) document.getElementById("includeJunkBox").checked = !!p.includeJunk;
+    if (p.autoCopy !== undefined) document.getElementById("autoCopyBox").checked = !!p.autoCopy;
+  } catch {}
+}
+
+function savePrefs() {
+  try {
+    localStorage.setItem("mail_tool_prefs_v25", JSON.stringify({
+      autoRefreshSec,
+      includeJunk: document.getElementById("includeJunkBox").checked,
+      autoCopy: document.getElementById("autoCopyBox").checked,
+    }));
+  } catch {}
 }
 
 let toastTimer = null;
@@ -889,23 +635,43 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
 }
 
-async function copyText(text, label = "内容") {
+async function copyText(text, label = "内容", silentFail = false) {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
     showToast(`已复制${label}：${text.length > 26 ? text.slice(0, 26) + "..." : text}`);
   } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
-    showToast(`已复制${label}`);
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      showToast(`已复制${label}`);
+    } catch {
+      if (!silentFail) showToast("复制失败，请手动选中复制");
+    }
   }
+}
+
+// 安全通过 ID 复制账号字段，彻底避免密码中含单引号/反斜杠导致的 JS 语法错误
+function copyAccField(accId, field) {
+  const acc = accounts.find(a => a.id === accId);
+  if (!acc) return;
+  if (field === "email") copyText(acc.email, "邮箱");
+  else if (field === "password") copyText(acc.password, "密码");
+  else if (field === "code") copyText(acc.latest_code, "验证码");
+}
+
+function copyMsgCode(uid) {
+  const m = msgMapByUid[uid];
+  if (m && m.code) copyText(m.code, "验证码");
 }
 
 function isOutlookAccount(acc) {
@@ -913,6 +679,14 @@ function isOutlookAccount(acc) {
   const e = (acc.email || "").toLowerCase();
   const p = (acc.provider || "").toLowerCase();
   return p.includes("outlook") || e.endsWith("@outlook.com") || e.endsWith("@hotmail.com") || e.endsWith("@live.com") || e.endsWith("@msn.com");
+}
+
+function isAccountReady(acc) {
+  if (!acc) return false;
+  if (isOutlookAccount(acc) && !acc.imap_host) {
+    return !!(acc.client_id && acc.refresh_token);
+  }
+  return !!acc.password;
 }
 
 function providerBadgeClass(provider) {
@@ -934,29 +708,44 @@ async function api(url, method = "GET", body = null) {
   return await resp.json();
 }
 
+function indexMessages(msgs) {
+  for (const m of (msgs || [])) {
+    const uid = m.uid || (m.subject + m.date);
+    msgMapByUid[uid] = m;
+  }
+}
+
 async function loadAccounts() {
   const res = await api("/api/accounts");
   if (res.ok) {
     accounts = res.accounts || [];
-    if (activeId && !accounts.some(a => a.id === activeId)) {
-      activeId = null;
-    }
-    if (!activeId && accounts.length > 0) {
-      activeId = accounts[0].id;
-    }
+    if (activeId && !accounts.some(a => a.id === activeId)) activeId = null;
+    if (!activeId && accounts.length > 0) activeId = accounts[0].id;
     renderAll();
   }
 }
 
+function setAccFilter(f) {
+  accFilter = f;
+  document.getElementById("accFilterAll").classList.toggle("active", f === "all");
+  document.getElementById("accFilterReady").classList.toggle("active", f === "ready");
+  document.getElementById("accFilterUnauth").classList.toggle("active", f === "unauth");
+  renderCol1();
+}
+
 function getFilteredAccounts() {
   const kw = (document.getElementById("searchAccountInput").value || "").trim().toLowerCase();
-  if (!kw) return accounts;
-  return accounts.filter(a =>
-    (a.email || "").toLowerCase().includes(kw) ||
-    (a.remark || "").toLowerCase().includes(kw) ||
-    (a.provider || "").toLowerCase().includes(kw) ||
-    (a.latest_code || "").toLowerCase().includes(kw)
-  );
+  return accounts.filter(a => {
+    if (accFilter === "ready" && !isAccountReady(a)) return false;
+    if (accFilter === "unauth" && isAccountReady(a)) return false;
+    if (!kw) return true;
+    return (
+      (a.email || "").toLowerCase().includes(kw) ||
+      (a.remark || "").toLowerCase().includes(kw) ||
+      (a.provider || "").toLowerCase().includes(kw) ||
+      (a.latest_code || "").toLowerCase().includes(kw)
+    );
+  });
 }
 
 function renderAll() {
@@ -987,7 +776,7 @@ function renderCol1() {
   }
 
   if (filtered.length === 0) {
-    body.innerHTML = `<div class="empty-box">没有匹配的邮箱账号</div>`;
+    body.innerHTML = `<div class="empty-box">当前筛选条件下没有账号</div>`;
     return;
   }
 
@@ -997,34 +786,35 @@ function renderCol1() {
     const isLoading = loadingIds.has(acc.id);
     const showPass = revealedPassIds.has(acc.id);
     const hasOAuth = !!(acc.client_id && acc.refresh_token);
+    const needOAuth = isOutlookAccount(acc) && !acc.imap_host && !hasOAuth;
     const dotClass = isLoading ? "loading" : (acc.status === "ok" ? "ok" : (acc.status === "error" ? "error" : ""));
 
     return `
       <div class="acc-card ${isActive ? "active" : ""}" onclick="selectAccount('${acc.id}')">
         <div class="acc-top">
           <input type="checkbox" ${isSel ? "checked" : ""} onclick="event.stopPropagation()" onchange="toggleSelect('${acc.id}', this.checked)" />
-          <span class="status-dot ${dotClass}" title="${acc.status || "未拉取"}"></span>
+          <span class="status-dot ${dotClass}" title="${acc.status || "待拉取"}"></span>
           <span class="acc-email" title="${esc(acc.email)}">${esc(acc.email)}</span>
-          <button class="btn-icon" onclick="event.stopPropagation();copyText('${esc(acc.email)}','邮箱')" title="复制邮箱">📋</button>
+          <button class="btn-icon" onclick="event.stopPropagation();copyAccField('${acc.id}','email')" title="复制邮箱">📋</button>
         </div>
 
         <div class="acc-meta">
           <span class="badge ${providerBadgeClass(acc.provider)}">${esc(acc.provider || "IMAP")}</span>
           ${hasOAuth ? `<span class="badge badge-oauth">已授权</span>` : ""}
           ${acc.remark ? `<span style="font-size:11px;color:var(--text-muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(acc.remark)}</span>` : ""}
-          ${acc.latest_code ? `<span class="mini-code" onclick="event.stopPropagation();copyText('${esc(acc.latest_code)}','验证码')" title="点击复制验证码">${esc(acc.latest_code)}</span>` : ""}
+          ${acc.latest_code ? `<span class="mini-code" onclick="event.stopPropagation();copyAccField('${acc.id}','code')" title="点击复制验证码">${esc(acc.latest_code)}</span>` : ""}
         </div>
 
         <div class="acc-bottom">
           <div style="display:flex;align-items:center;gap:3px;min-width:0;">
-            <span class="pass-chip" onclick="event.stopPropagation();copyText('${esc(acc.password)}','密码')" title="点击复制密码">
+            <span class="pass-chip" onclick="event.stopPropagation();copyAccField('${acc.id}','password')" title="点击复制密码">
               ${acc.password ? (showPass ? esc(acc.password) : "••••••") : "无密码"}
             </span>
             ${acc.password ? `<button class="btn-icon" onclick="event.stopPropagation();togglePass('${acc.id}')" title="${showPass ? "隐藏" : "显示"}">${showPass ? "🙈" : "👁"}</button>` : ""}
           </div>
           <div style="display:flex;align-items:center;gap:2px;">
-            ${isOutlookAccount(acc) && !hasOAuth ? `<button class="btn-icon" onclick="event.stopPropagation();startMicrosoftOAuth('${acc.id}')" title="微软账号密码一键授权登录">🔑</button>` : ""}
-            <button class="btn-icon" onclick="event.stopPropagation();fetchAccount('${acc.id}', false)" title="立即刷新取码">${isLoading ? "⏳" : "⚡"}</button>
+            ${needOAuth ? `<button class="btn-icon" onclick="event.stopPropagation();startMicrosoftOAuth('${acc.id}')" title="微软账号密码一键授权登录">🔑</button>` : ""}
+            <button class="btn-icon" onclick="event.stopPropagation();smartFetchOrOAuth('${acc.id}')" title="${needOAuth ? "先进行微软授权" : "立即刷新取码"}">${isLoading ? "⏳" : "⚡"}</button>
             <button class="btn-icon" onclick="event.stopPropagation();openEditModal('${acc.id}')" title="编辑">✎</button>
             <button class="btn-icon" onclick="event.stopPropagation();deleteOne('${acc.id}')" title="删除">🗑</button>
           </div>
@@ -1049,6 +839,7 @@ function renderCol2() {
   }
 
   const isLoading = loadingIds.has(acc.id);
+  const needOAuth = isOutlookAccount(acc) && !acc.imap_host && !(acc.client_id && acc.refresh_token);
   btn.disabled = isLoading;
   btn.innerHTML = isLoading ? `<span class="spinner"></span> 收信中` : "⚡ 刷新";
 
@@ -1058,25 +849,21 @@ function renderCol2() {
 
   let html = "";
 
-  // Outlook 未授权提示卡片
-  if (isOutlookAccount(acc) && !(acc.client_id && acc.refresh_token)) {
+  if (needOAuth) {
     html += `
       <div class="oauth-banner">
-        <div style="font-weight:700;margin-bottom:4px;">Outlook 账号首次使用提示</div>
-        <div style="margin-bottom:8px;line-height:1.5;">微软已停用普通密码直连 IMAP。点下方按钮用你的账号密码在微软官网授权一次，之后即可永久自动实时收信：</div>
+        <div style="font-weight:700;margin-bottom:4px;">Outlook 账号首次授权</div>
+        <div style="margin-bottom:8px;line-height:1.5;">微软已停用普通密码直连。点击下方按钮用独立无痕窗口授权一次，之后永久实时自动收信：</div>
         <button class="btn btn-primary btn-xs" onclick="startMicrosoftOAuth('${acc.id}')">🔑 微软账号密码一键授权登录</button>
       </div>
     `;
-  }
-
-  // 错误提示
-  if (acc.status === "error" && acc.error) {
+  } else if (acc.status === "error" && acc.error) {
     html += `<div class="error-banner">⚠ ${esc(acc.error)}</div>`;
   }
 
-  // 最新验证码超大卡片
   const latest = codeMsgs[0];
   if (latest) {
+    const luid = latest.uid || (latest.subject + latest.date);
     html += `
       <div class="hero-code-card">
         <div class="hero-code-label">
@@ -1084,9 +871,9 @@ function renderCol2() {
           ${latest.folder === "垃圾箱" ? `<span class="badge badge-junk">来自垃圾箱</span>` : ""}
           ${autoRefreshSec > 0 ? `<span style="color:#059669;">● 实时监控中</span>` : ""}
         </div>
-        <div class="hero-code-value" onclick="copyText('${esc(latest.code)}','验证码')" title="点击立即复制">${esc(latest.code)}</div>
+        <div class="hero-code-value" onclick="copyMsgCode('${esc(luid)}')" title="点击立即复制">${esc(latest.code)}</div>
         <div style="margin-top:6px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-success btn-xs" onclick="copyText('${esc(latest.code)}','验证码')">一键复制验证码</button>
+          <button class="btn btn-success btn-xs" onclick="copyMsgCode('${esc(luid)}')">一键复制验证码</button>
           ${latest.verify_link ? `<a class="btn btn-xs" href="${esc(latest.verify_link)}" target="_blank" rel="noopener noreferrer">验证链接 ↗</a>` : ""}
         </div>
         <div class="hero-code-meta">
@@ -1099,13 +886,13 @@ function renderCol2() {
     html += `
       <div class="hero-code-card">
         <div class="hero-code-label">上次记录的最新验证码</div>
-        <div class="hero-code-value" onclick="copyText('${esc(acc.latest_code)}','验证码')">${esc(acc.latest_code)}</div>
+        <div class="hero-code-value" onclick="copyAccField('${acc.id}','code')">${esc(acc.latest_code)}</div>
         <div class="hero-code-meta">${esc(acc.latest_subject || "")} ${acc.latest_date ? "· " + esc(acc.latest_date) : ""}</div>
       </div>
     `;
   } else if (isLoading) {
     html += `<div class="empty-box"><span class="spinner spinner-dark"></span> 正在登录收信并扫描验证码...</div>`;
-  } else {
+  } else if (!needOAuth) {
     html += `
       <div class="empty-box" style="padding:20px 10px;border:1px dashed var(--border-strong);border-radius:10px;margin-bottom:12px;">
         <h4>暂无验证码</h4>
@@ -1114,22 +901,24 @@ function renderCol2() {
     `;
   }
 
-  // 所有含验证码的邮件记录（防止垃圾邮件淹没）
   if (codeMsgs.length > 0) {
     html += `<div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin:6px 2px 8px;">全部识别到的验证码（共 ${codeMsgs.length} 条 · 不怕垃圾邮件刷屏）</div>`;
-    html += codeMsgs.map(m => `
-      <div class="code-item" onclick="jumpToEmail('${esc(m.uid)}')">
-        <div class="code-item-top">
-          <span class="code-pill" onclick="event.stopPropagation();copyText('${esc(m.code)}','验证码')" title="点击复制">${esc(m.code)}</span>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <span class="badge ${m.folder === "垃圾箱" ? "badge-junk" : "badge-inbox"}">${esc(m.folder || "收件箱")}</span>
-            <span style="font-size:11px;color:var(--text-muted);">${esc((m.date || "").slice(5, 16))}</span>
+    html += codeMsgs.map(m => {
+      const uid = m.uid || (m.subject + m.date);
+      return `
+        <div class="code-item" onclick="jumpToEmail('${esc(uid)}')">
+          <div class="code-item-top">
+            <span class="code-pill" onclick="event.stopPropagation();copyMsgCode('${esc(uid)}')" title="点击复制">${esc(m.code)}</span>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span class="badge ${m.folder === "垃圾箱" ? "badge-junk" : "badge-inbox"}">${esc(m.folder || "收件箱")}</span>
+              <span style="font-size:11px;color:var(--text-muted);">${esc((m.date || "").slice(5, 16))}</span>
+            </div>
           </div>
+          <div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.subject)}</div>
+          <div style="font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.from)}</div>
         </div>
-        <div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.subject)}</div>
-        <div style="font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.from)}</div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
   }
 
   body.innerHTML = html;
@@ -1185,11 +974,12 @@ function renderCol3() {
   }
 
   if (allMsgs.length === 0) {
+    const needOAuth = isOutlookAccount(acc) && !acc.imap_host && !(acc.client_id && acc.refresh_token);
     body.innerHTML = `
       <div class="empty-box">
-        <h4>暂无已加载的邮件</h4>
-        <p>点击「⚡ 刷新」登录该邮箱并加载最近邮件（收件箱 + 垃圾箱）。</p>
-        <button class="btn btn-primary btn-xs" onclick="fetchActive(false)">立即拉取邮件</button>
+        <h4>${needOAuth ? "请先完成微软授权" : "暂无已加载的邮件"}</h4>
+        <p>${needOAuth ? "授权一次后即可自动拉取该账号的收件箱和垃圾箱全部邮件。" : "点击下方按钮登录该邮箱并加载最近邮件（收件箱 + 垃圾箱）。"}</p>
+        <button class="btn btn-primary btn-xs" onclick="smartFetchOrOAuth('${acc.id}')">${needOAuth ? "🔑 微软授权登录" : "立即拉取邮件"}</button>
       </div>`;
     return;
   }
@@ -1211,7 +1001,7 @@ function renderCol3() {
             <div class="mail-subject">
               <span class="badge ${m.folder === "垃圾箱" ? "badge-junk" : "badge-inbox"}">${esc(m.folder || "收件箱")}</span>
               <span>${esc(m.subject)}</span>
-              ${m.code ? `<span class="mini-code" onclick="event.stopPropagation();copyText('${esc(m.code)}','验证码')" title="点击复制验证码">码: ${esc(m.code)}</span>` : ""}
+              ${m.code ? `<span class="mini-code" onclick="event.stopPropagation();copyMsgCode('${esc(uid)}')" title="点击复制验证码">码: ${esc(m.code)}</span>` : ""}
             </div>
             <div class="mail-date">${esc(m.date)}</div>
           </div>
@@ -1222,7 +1012,7 @@ function renderCol3() {
         <div class="mail-detail">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              ${m.code ? `<button class="btn btn-success btn-xs" onclick="copyText('${esc(m.code)}','验证码')">复制验证码: ${esc(m.code)}</button>` : ""}
+              ${m.code ? `<button class="btn btn-success btn-xs" onclick="copyMsgCode('${esc(uid)}')">复制验证码: ${esc(m.code)}</button>` : ""}
               ${m.verify_link ? `<a class="btn btn-xs" href="${esc(m.verify_link)}" target="_blank" rel="noopener noreferrer">打开验证链接 ↗</a>` : ""}
             </div>
             ${m.html ? `<button class="btn btn-xs" onclick="toggleHtmlView('${esc(uid)}')">${isHtml ? "切换纯文本" : "查看网页原版"}</button>` : ""}
@@ -1263,25 +1053,32 @@ function jumpToEmail(uid) {
 }
 
 /* ==================== 交互与收信逻辑 ==================== */
+function smartFetchOrOAuth(id) {
+  const acc = accounts.find(a => a.id === id);
+  if (!acc) return;
+  if (isOutlookAccount(acc) && !acc.imap_host && !(acc.client_id && acc.refresh_token)) {
+    startMicrosoftOAuth(id);
+  } else {
+    fetchAccount(id, false);
+  }
+}
+
 async function selectAccount(id) {
   activeId = id;
   currentLimit = 30;
   renderAll();
-  // 先尝试从后端内存缓存秒开，若无缓存再自动拉取
   if (!inboxCache[id]) {
     try {
       const c = await api(`/api/messages?id=${encodeURIComponent(id)}`);
       if (c.ok && c.messages && c.messages.length > 0) {
         inboxCache[id] = c.messages;
+        indexMessages(c.messages);
         renderAll();
       }
     } catch {}
     const acc = accounts.find(a => a.id === id);
-    if (acc && (acc.password || (acc.client_id && acc.refresh_token))) {
-      // 如果不是未授权的 Outlook，自动拉一次最新邮件
-      if (!(isOutlookAccount(acc) && !(acc.client_id && acc.refresh_token))) {
-        fetchAccount(id, true);
-      }
+    if (acc && isAccountReady(acc)) {
+      fetchAccount(id, true);
     }
   }
   restartAutoRefreshTimer();
@@ -1289,6 +1086,11 @@ async function selectAccount(id) {
 
 async function fetchActive(silent = false) {
   if (!activeId) return;
+  const acc = accounts.find(a => a.id === activeId);
+  if (acc && isOutlookAccount(acc) && !acc.imap_host && !(acc.client_id && acc.refresh_token)) {
+    if (!silent) startMicrosoftOAuth(activeId);
+    return;
+  }
   await fetchAccount(activeId, silent);
 }
 
@@ -1310,24 +1112,28 @@ async function fetchAccount(id, silent = false) {
     const res = await api("/api/fetch", "POST", { id, limit: currentLimit, include_junk: includeJunk });
     if (res.ok) {
       inboxCache[id] = res.messages || [];
+      indexMessages(inboxCache[id]);
       const newCode = res.latest_code || "";
       const prevCode = lastKnownCode[id] || "";
       if (newCode && newCode !== prevCode) {
         lastKnownCode[id] = newCode;
         if (document.getElementById("autoCopyBox").checked && id === activeId && prevCode !== "") {
-          copyText(newCode, "新验证码");
+          copyText(newCode, "新验证码", true);
+          showToast(`🔔 收到新验证码：${newCode}`);
         } else if (!silent) {
           showToast(`取码成功：${newCode}`);
         }
       } else if (!silent) {
         showToast(`同步完成：共 ${res.count || 0} 封邮件，识别 ${res.code_count || 0} 条验证码`);
       }
+    } else if (res.need_ms_oauth) {
+      if (!silent) startMicrosoftOAuth(id);
     } else if (!silent) {
       showToast(res.error || "收信失败");
     }
     const listRes = await api("/api/accounts");
     if (listRes.ok) accounts = listRes.accounts || accounts;
-  } catch (e) {
+  } catch {
     if (!silent) showToast("请求失败，请检查本地服务");
   } finally {
     loadingIds.delete(id);
@@ -1337,13 +1143,14 @@ async function fetchAccount(id, silent = false) {
 
 async function batchFetch() {
   const targetIds = selectedIds.size > 0 ? [...selectedIds] : getFilteredAccounts().map(a => a.id);
-  if (!targetIds.length) {
-    showToast("没有可取码的账号");
-    return;
-  }
+  if (!targetIds.length) return showToast("没有可取码的账号");
+
   const btn = document.getElementById("btnBatchFetch");
   btn.disabled = true;
-  targetIds.forEach(id => loadingIds.add(id));
+  targetIds.forEach(id => {
+    const acc = accounts.find(a => a.id === id);
+    if (acc && isAccountReady(acc)) loadingIds.add(id);
+  });
   renderCol1();
   const includeJunk = document.getElementById("includeJunkBox").checked;
 
@@ -1356,6 +1163,7 @@ async function batchFetch() {
         if (r.ok) {
           okCount++;
           inboxCache[id] = r.messages || [];
+          indexMessages(inboxCache[id]);
           if (r.latest_code) {
             codeCount++;
             lastKnownCode[id] = r.latest_code;
@@ -1363,7 +1171,14 @@ async function batchFetch() {
         }
       }
       accounts = res.accounts || accounts;
-      showToast(`批量完成：成功 ${okCount}/${targetIds.length}，提取 ${codeCount} 个验证码`);
+      const skipped = res.skipped_unauth || 0;
+      if (okCount === 0 && skipped > 0) {
+        showToast(`所选 ${skipped} 个 Outlook 账号尚未授权，请点击小钥匙 🔑 授权一次`);
+      } else if (skipped > 0) {
+        showToast(`已刷新 ${okCount} 个账号（提取 ${codeCount} 码），跳过 ${skipped} 个待授权 Outlook`);
+      } else {
+        showToast(`批量完成：成功 ${okCount}/${targetIds.length}，提取 ${codeCount} 个验证码`);
+      }
     }
   } catch {
     showToast("批量取码出错");
@@ -1374,9 +1189,10 @@ async function batchFetch() {
   }
 }
 
-/* ==================== 实时自动刷新 ==================== */
+/* ==================== 实时自动刷新 + 后台授权自动同步 ==================== */
 function setAutoRefresh(val) {
   autoRefreshSec = Number(val) || 0;
+  savePrefs();
   restartAutoRefreshTimer();
   renderCol2();
 }
@@ -1387,23 +1203,70 @@ function restartAutoRefreshTimer() {
     autoRefreshTimer = setInterval(() => {
       if (!activeId || loadingIds.has(activeId) || document.hidden) return;
       const acc = accounts.find(a => a.id === activeId);
-      if (!acc) return;
-      if (isOutlookAccount(acc) && !(acc.client_id && acc.refresh_token)) return;
-      if (!acc.password && !(acc.client_id && acc.refresh_token)) return;
+      if (!acc || !isAccountReady(acc)) return;
       fetchAccount(activeId, true);
     }, autoRefreshSec * 1000);
   }
 }
 
+function startBackgroundOAuthWatcher() {
+  if (bgOAuthWatcher) return;
+  bgOAuthWatcher = setInterval(async () => {
+    try {
+      const st = await api("/api/oauth/active");
+      if (!st.ok) return;
+      const pill = document.getElementById("bgOAuthPill");
+      if (st.pending > 0) {
+        pill.classList.add("show");
+        document.getElementById("bgOAuthText").textContent = `后台等待 ${st.pending} 个微软授权...`;
+      } else {
+        pill.classList.remove("show");
+      }
+
+      for (const item of (st.authorized || [])) {
+        if (!notifiedFlowIds.has(item.flow_id)) {
+          notifiedFlowIds.add(item.flow_id);
+          showToast(item.note || `✅ ${item.bound_email || "账号"} 微软授权成功！`);
+          await loadAccounts();
+          if (item.account_id) {
+            try {
+              const c = await api(`/api/messages?id=${encodeURIComponent(item.account_id)}`);
+              if (c.ok && c.messages) {
+                inboxCache[item.account_id] = c.messages;
+                indexMessages(c.messages);
+              }
+            } catch {}
+            renderAll();
+          }
+        }
+      }
+    } catch {}
+  }, 3000);
+}
+
 /* ==================== 微软 OAuth2 设备码授权 ==================== */
+async function openOAuthIncognito() {
+  const code = document.getElementById("oauthUserCode").textContent.trim();
+  if (code && code !== "--------" && code !== "获取中...") {
+    copyText(code, "设备授权码", true);
+  }
+  const res = await api("/api/open_incognito", "POST", { url: currentOAuthUrl });
+  if (!res.ok) {
+    window.open(currentOAuthUrl, "_blank", "noopener,noreferrer");
+    showToast(res.error || "已使用普通标签页打开");
+  } else {
+    showToast("已弹出全新隔离无痕窗口，直接 Ctrl+V 粘贴授权码");
+  }
+}
+
 async function startMicrosoftOAuth(accId) {
   const acc = accounts.find(a => a.id === accId);
   if (!acc) return;
   currentOAuthAccId = accId;
   document.getElementById("oauthEmailLabel").textContent = `账号：${acc.email}`;
   document.getElementById("oauthCredButtons").innerHTML = `
-    <button class="btn btn-xs" onclick="copyText('${esc(acc.email)}','邮箱')">📋 复制邮箱</button>
-    ${acc.password ? `<button class="btn btn-xs" onclick="copyText('${esc(acc.password)}','密码')">📋 复制密码</button>` : ""}
+    <button class="btn btn-xs" onclick="copyAccField('${acc.id}','email')">📋 复制邮箱</button>
+    ${acc.password ? `<button class="btn btn-xs" onclick="copyAccField('${acc.id}','password')">📋 复制密码</button>` : ""}
   `;
   document.getElementById("oauthUserCode").textContent = "获取中...";
   document.getElementById("oauthPollStatus").innerHTML = `<span class="spinner spinner-dark"></span> 正在向微软申请设备授权码...`;
@@ -1418,20 +1281,21 @@ async function startMicrosoftOAuth(accId) {
   currentOAuthFlowId = res.flow_id;
   currentOAuthUrl = res.verification_uri || "https://www.microsoft.com/link";
   document.getElementById("oauthUserCode").textContent = res.user_code;
-  copyText(res.user_code, "微软设备授权码");
-  document.getElementById("oauthPollStatus").innerHTML = `<span class="spinner spinner-dark"></span> 已自动复制授权码，请点击「打开微软登录页」粘贴并登录...`;
+  copyText(res.user_code, "微软设备授权码", true);
+  document.getElementById("oauthPollStatus").innerHTML = `<span class="spinner spinner-dark"></span> 已自动复制授权码，点「独立无痕打开微软登录页」粘贴并登录...`;
 
   clearInterval(oauthPollTimer);
   oauthPollTimer = setInterval(async () => {
     if (!currentOAuthFlowId) return;
     const p = await api("/api/oauth/microsoft/poll", "POST", { flow_id: currentOAuthFlowId });
     if (p.status === "authorized") {
+      notifiedFlowIds.add(currentOAuthFlowId);
       clearInterval(oauthPollTimer);
       oauthPollTimer = null;
       currentOAuthFlowId = null;
       closeOAuthModal();
       const targetId = p.account_id || accId;
-      showToast(p.note || "微软授权成功！正在自动拉取全部邮件...");
+      showToast(p.note || "✅ 微软授权成功！正在自动拉取全部邮件...");
       await loadAccounts();
       activeId = targetId;
       fetchAccount(targetId, false);
@@ -1590,13 +1454,26 @@ function exportAccounts() {
   const blob = new Blob([lines.join("\r\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `邮箱账号导出_${new Date().toISOString().slice(0, 10)}.txt`;
+  a.download = `邮箱账号备份_${new Date().toISOString().slice(0, 10)}.txt`;
   a.click();
   URL.revokeObjectURL(a.href);
-  showToast(`已导出 ${accounts.length} 个账号`);
+  showToast(`已导出 ${accounts.length} 个账号（含已授权令牌，换电脑导入免重登）`);
 }
 
-loadAccounts().then(() => restartAutoRefreshTimer());
+// Esc 快捷键关闭弹窗
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    closeModal("importModal");
+    closeModal("editModal");
+    closeOAuthModal();
+  }
+});
+
+loadPrefs();
+loadAccounts().then(() => {
+  restartAutoRefreshTimer();
+  startBackgroundOAuthWatcher();
+});
 </script>
 </body>
 </html>
