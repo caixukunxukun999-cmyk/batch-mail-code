@@ -26,7 +26,9 @@ import os
 import re
 import socket
 import ssl
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
@@ -1168,6 +1170,8 @@ class MailToolHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "仅允许 https 链接"}, 400)
                 return
             opened = False
+            # 每次创建全新独立临时用户目录，彻底隔离所有 Cookie/会话（即使旧无痕窗口没关也绝不串号）
+            profile_dir = tempfile.mkdtemp(prefix="mail_tool_oauth_")
             edge_paths = [
                 os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), r"Microsoft\Edge\Application\msedge.exe"),
                 os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), r"Microsoft\Edge\Application\msedge.exe"),
@@ -1180,15 +1184,39 @@ class MailToolHandler(BaseHTTPRequestHandler):
             ]
             for p in edge_paths:
                 if p and os.path.isfile(p):
-                    subprocess.Popen([p, "--inprivate", url], close_fds=True)
+                    subprocess.Popen(
+                        [
+                            p,
+                            f"--user-data-dir={profile_dir}",
+                            "--no-first-run",
+                            "--no-default-browser-check",
+                            "--inprivate",
+                            "--window-size=560,720",
+                            url,
+                        ],
+                        close_fds=True,
+                    )
                     opened = True
                     break
             if not opened:
                 for p in chrome_paths:
                     if p and os.path.isfile(p):
-                        subprocess.Popen([p, "--incognito", url], close_fds=True)
+                        subprocess.Popen(
+                            [
+                                p,
+                                f"--user-data-dir={profile_dir}",
+                                "--no-first-run",
+                                "--no-default-browser-check",
+                                "--incognito",
+                                "--window-size=560,720",
+                                url,
+                            ],
+                            close_fds=True,
+                        )
                         opened = True
                         break
+            if not opened:
+                shutil.rmtree(profile_dir, ignore_errors=True)
             self._send_json({"ok": opened, "error": "" if opened else "未找到 Edge 或 Chrome，请手动用无痕窗口打开"})
             return
 
