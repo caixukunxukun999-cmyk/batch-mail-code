@@ -92,7 +92,22 @@ def get_account_lock(acc_id: str) -> threading.Lock:
         return lock
 
 
+def clean_email_field(val: str) -> str:
+    s = str(val or "").strip()
+    # 自动剥离常见中文/英文标签前缀，如 "邮箱：" "账号:" "email:"
+    s = re.sub(r"^(?:邮箱|账号|帐号|用户名|email|e-mail|mail|account|user|username)\s*[:：=]\s*", "", s, flags=re.IGNORECASE).strip()
+    m = re.search(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", s)
+    return m.group(0) if m else s
+
+
+def clean_password_field(val: str) -> str:
+    s = str(val or "").strip()
+    s = re.sub(r"^(?:密码|授权码|口令|password|pass|pwd|auth\s*code)\s*[:：=]\s*", "", s, flags=re.IGNORECASE).strip()
+    return s
+
+
 def detect_provider(email_addr: str, custom_host: str = "", custom_port: int = 993):
+    email_addr = clean_email_field(email_addr)
     domain = ""
     if "@" in email_addr:
         domain = email_addr.strip().lower().split("@")[-1]
@@ -379,6 +394,84 @@ def start_microsoft_device_flow(account_id: str, client_id: str = ""):
     }
 
 
+def get_outlook_token_owner(access_token: str) -> str:
+    """查询该 OAuth2 access_token 实际对应的微软邮箱地址，防止浏览器串号绑定错误"""
+    try:
+        req = urllib.request.Request(
+            "https://outlook.office.com/api/v2.0/me",
+            headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            info = json.loads(resp.read().decode("utf-8", errors="replace"))
+            return (info.get("EmailAddress") or info.get("Id") or "").strip().lower()
+    except Exception:
+        return ""
+
+
+def fetch_via_outlook_rest_api(access_token: str, limit: int = 30, include_junk: bool = True):
+    """通过 Outlook REST API v2.0 直接拉取收件箱与垃圾箱（无需开启 IMAP，速度更快）"""
+    folders = [("inbox", "收件箱")]
+    if include_junk:
+        folders.append(("junkemail", "垃圾箱"))
+
+    messages = []
+    per_folder = max(10, min(60, limit))
+    for folder_id, folder_label in folders:
+        url = (
+            f"https://outlook.office.com/api/v2.0/me/mailFolders/{folder_id}/messages"
+            f"?$top={per_folder}&$orderby=ReceivedDateTime%20desc"
+            f"&$select=Id,Subject,From,ReceivedDateTime,BodyPreview,Body"
+        )
+        req = urllib.request.Request(
+            url,
+            headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=18) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except Exception:
+            if folder_id == "inbox":
+                raise
+            continue
+
+        for item in data.get("value", []):
+            subject = item.get("Subject") or "(无主题)"
+            from_obj = (item.get("From") or {}).get("EmailAddress") or {}
+            sender_name = from_obj.get("Name") or ""
+            sender_addr = from_obj.get("Address") or ""
+            sender = f"{sender_name} <{sender_addr}>".strip() if sender_name else sender_addr
+            date_str, ts = parse_date_info(item.get("ReceivedDateTime") or "")
+            body_obj = item.get("Body") or {}
+            content_type = (body_obj.get("ContentType") or "").lower()
+            content = body_obj.get("Content") or ""
+            if content_type == "html":
+                html_body = content
+                plain_text = strip_html(content)
+            else:
+                html_body = ""
+                plain_text = content or (item.get("BodyPreview") or "")
+            code = extract_verification_code(subject, plain_text)
+            verify_link = extract_verify_links(html_body or plain_text)
+            messages.append({
+                "uid": item.get("Id", ""),
+                "folder": folder_label,
+                "subject": subject,
+                "from": sender,
+                "date": date_str,
+                "ts": ts,
+                "code": code,
+                "verify_link": verify_link,
+                "preview": (item.get("BodyPreview") or plain_text[:280]).replace("\n", " "),
+                "text": plain_text[:15000],
+                "html": html_body[:45000],
+            })
+
+    messages.sort(key=lambda m: m.get("ts", 0.0), reverse=True)
+    return messages[:limit]
+
+
 def poll_microsoft_device_flow(flow_id: str):
     with OAUTH_FLOWS_LOCK:
         flow = OAUTH_FLOWS.get(flow_id)
@@ -404,21 +497,43 @@ def poll_microsoft_device_flow(flow_id: str):
         with urllib.request.urlopen(req, timeout=15) as resp:
             body = json.loads(resp.read().decode("utf-8", errors="replace"))
         refresh_token = body.get("refresh_token", "")
+        access_token = body.get("access_token", "")
         if not refresh_token:
             return {"ok": False, "status": "error", "error": "未获取到 refresh_token"}
 
+        # 自动核对实际授权的微软邮箱，防止浏览器已登其他账号导致串号绑定
+        actual_email = get_outlook_token_owner(access_token) if access_token else ""
+        bound_acc_id = flow["account_id"]
+        bound_email = ""
+        rebound_note = ""
+
         with DATA_LOCK:
             data = load_data()
-            for acc in data["accounts"]:
-                if acc["id"] == flow["account_id"]:
-                    acc["client_id"] = flow["client_id"]
-                    acc["refresh_token"] = refresh_token
-                    acc["error"] = ""
-                    break
+            target_acc = next((a for a in data["accounts"] if a["id"] == flow["account_id"]), None)
+            if actual_email:
+                matched_acc = next((a for a in data["accounts"] if clean_email_field(a.get("email", "")).lower() == actual_email), None)
+                if matched_acc and (not target_acc or matched_acc["id"] != target_acc["id"]):
+                    target_acc = matched_acc
+                    bound_acc_id = matched_acc["id"]
+                    rebound_note = f"检测到浏览器登录的是 {actual_email}，已自动绑定到对应账号！"
+                elif target_acc and clean_email_field(target_acc.get("email", "")).lower() != actual_email:
+                    rebound_note = f"注意：浏览器实际登录的是 {actual_email}（与当前选中账号不同），已按实际登录账号绑定。"
+            if target_acc:
+                target_acc["client_id"] = flow["client_id"]
+                target_acc["refresh_token"] = refresh_token
+                target_acc["error"] = ""
+                bound_email = target_acc["email"]
             save_data(data)
         with OAUTH_FLOWS_LOCK:
             OAUTH_FLOWS.pop(flow_id, None)
-        return {"ok": True, "status": "authorized", "account_id": flow["account_id"]}
+        return {
+            "ok": True,
+            "status": "authorized",
+            "account_id": bound_acc_id,
+            "bound_email": bound_email,
+            "actual_email": actual_email,
+            "note": rebound_note,
+        }
     except urllib.error.HTTPError as e:
         try:
             err_body = json.loads(e.read().decode("utf-8", errors="replace"))
@@ -638,8 +753,8 @@ def fetch_account_emails_isolated(account: dict, limit: int = 30, include_junk: 
 
 
 def _fetch_account_emails_impl(account: dict, limit: int = 30, include_junk: bool = True):
-    email_addr = (account.get("email") or "").strip()
-    password = account.get("password") or ""
+    email_addr = clean_email_field(account.get("email") or "")
+    password = clean_password_field(account.get("password") or "")
     client_id = (account.get("client_id") or "").strip()
     refresh_token = (account.get("refresh_token") or "").strip()
     custom_host = (account.get("imap_host") or "").strip()
@@ -654,6 +769,12 @@ def _fetch_account_emails_impl(account: dict, limit: int = 30, include_junk: boo
     if client_id and refresh_token:
         try:
             access_token, scope = refresh_microsoft_token(client_id, refresh_token)
+            # 优先使用 Outlook REST API v2.0（速度最快、无需手动开启 IMAP、且不依赖邮箱名匹配）
+            try:
+                msgs = fetch_via_outlook_rest_api(access_token, limit=limit, include_junk=include_junk)
+                return build_fetch_result(msgs, provider, "Outlook REST")
+            except Exception:
+                pass
             if "graph.microsoft.com" in (scope or ""):
                 try:
                     msgs = fetch_via_graph_api(access_token, limit=limit, include_junk=include_junk)
@@ -758,8 +879,10 @@ def parse_batch_lines(raw_text: str):
         if len(parts) < 1 or "@" not in parts[0]:
             continue
 
-        email_addr = parts[0]
-        password = parts[1] if len(parts) >= 2 else ""
+        email_addr = clean_email_field(parts[0])
+        if "@" not in email_addr:
+            continue
+        password = clean_password_field(parts[1]) if len(parts) >= 2 else ""
         client_id = ""
         refresh_token = ""
         remark = ""
@@ -900,7 +1023,7 @@ class MailToolHandler(BaseHTTPRequestHandler):
         body = self._read_json()
 
         if path == "/api/accounts/add":
-            email_addr = (body.get("email") or "").strip()
+            email_addr = clean_email_field(body.get("email") or "")
             if not email_addr or "@" not in email_addr:
                 self._send_json({"ok": False, "error": "请输入有效的邮箱地址"}, 400)
                 return
@@ -912,7 +1035,7 @@ class MailToolHandler(BaseHTTPRequestHandler):
             acc = {
                 "id": uuid.uuid4().hex[:12],
                 "email": email_addr,
-                "password": str(body.get("password") or ""),
+                "password": clean_password_field(body.get("password") or ""),
                 "client_id": str(body.get("client_id") or "").strip(),
                 "refresh_token": str(body.get("refresh_token") or "").strip(),
                 "imap_host": str(body.get("imap_host") or "").strip(),
@@ -973,9 +1096,9 @@ class MailToolHandler(BaseHTTPRequestHandler):
                 data = load_data()
                 for acc in data["accounts"]:
                     if acc["id"] == acc_id:
-                        email_addr = str(body.get("email") or acc["email"]).strip()
+                        email_addr = clean_email_field(body.get("email") or acc["email"])
                         acc["email"] = email_addr
-                        acc["password"] = str(body.get("password", acc.get("password", "")))
+                        acc["password"] = clean_password_field(body.get("password", acc.get("password", "")))
                         acc["client_id"] = str(body.get("client_id", acc.get("client_id", "")) or "").strip()
                         acc["refresh_token"] = str(body.get("refresh_token", acc.get("refresh_token", "")) or "").strip()
                         acc["imap_host"] = str(body.get("imap_host", acc.get("imap_host", "")) or "").strip()

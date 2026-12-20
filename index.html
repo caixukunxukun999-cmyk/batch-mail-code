@@ -172,6 +172,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    white-space: nowrap;
   }
   .col-count {
     font-size: 11px;
@@ -816,11 +817,12 @@
       <button class="btn-icon" onclick="closeOAuthModal()">✕</button>
     </div>
     <div class="modal-body" style="text-align:center;">
-      <div id="oauthEmailLabel" style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:8px;"></div>
+      <div id="oauthEmailLabel" style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;"></div>
+      <div id="oauthCredButtons" style="display:flex;justify-content:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;"></div>
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.6;">
-        1. 复制下方 8 位设备授权码<br/>
-        2. 点击打开微软官方登录页，粘贴授权码并用你的 Outlook 账号密码登录<br/>
-        3. 授权完成后本窗口会自动关闭，并永久保存令牌供实时收信
+        1. 点击打开微软官方登录页，粘贴下方 8 位设备授权码<br/>
+        2. 使用上面的「复制邮箱 / 复制密码」快速登录对应的微软账号<br/>
+        3. <strong style="color:#b45309;">提示：如果浏览器已登录其他微软号，请右键用「无痕/隐私窗口」打开，避免串号</strong>
       </div>
       <div id="oauthUserCode" onclick="copyText(this.textContent.trim(), '设备授权码')"
            style="font-family:Consolas,monospace;font-size:28px;font-weight:800;letter-spacing:4px;background:#eff6ff;border:1.5px dashed #3b82f6;color:#1d4ed8;padding:10px 18px;border-radius:10px;display:inline-block;cursor:pointer;margin-bottom:12px;"
@@ -1383,6 +1385,10 @@ async function startMicrosoftOAuth(accId) {
   if (!acc) return;
   currentOAuthAccId = accId;
   document.getElementById("oauthEmailLabel").textContent = `账号：${acc.email}`;
+  document.getElementById("oauthCredButtons").innerHTML = `
+    <button class="btn btn-xs" onclick="copyText('${esc(acc.email)}','邮箱')">📋 复制邮箱</button>
+    ${acc.password ? `<button class="btn btn-xs" onclick="copyText('${esc(acc.password)}','密码')">📋 复制密码</button>` : ""}
+  `;
   document.getElementById("oauthUserCode").textContent = "获取中...";
   document.getElementById("oauthPollStatus").innerHTML = `<span class="spinner spinner-dark"></span> 正在向微软申请设备授权码...`;
   document.getElementById("oauthModal").classList.add("open");
@@ -1408,10 +1414,11 @@ async function startMicrosoftOAuth(accId) {
       oauthPollTimer = null;
       currentOAuthFlowId = null;
       closeOAuthModal();
-      showToast("微软授权成功！正在自动拉取全部邮件...");
+      const targetId = p.account_id || accId;
+      showToast(p.note || "微软授权成功！正在自动拉取全部邮件...");
       await loadAccounts();
-      activeId = accId;
-      fetchAccount(accId, false);
+      activeId = targetId;
+      fetchAccount(targetId, false);
     } else if (!p.ok && p.status !== "pending") {
       clearInterval(oauthPollTimer);
       oauthPollTimer = null;
