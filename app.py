@@ -26,6 +26,7 @@ import os
 import re
 import socket
 import ssl
+import subprocess
 import threading
 import time
 import urllib.error
@@ -1146,6 +1147,36 @@ class MailToolHandler(BaseHTTPRequestHandler):
             flow_id = str(body.get("flow_id") or "")
             res = poll_microsoft_device_flow(flow_id)
             self._send_json(res)
+            return
+
+        if path == "/api/open_incognito":
+            url = str(body.get("url") or "https://www.microsoft.com/link").strip()
+            if not url.startswith("https://"):
+                self._send_json({"ok": False, "error": "仅允许 https 链接"}, 400)
+                return
+            opened = False
+            edge_paths = [
+                os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), r"Microsoft\Edge\Application\msedge.exe"),
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), r"Microsoft\Edge\Application\msedge.exe"),
+                os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Microsoft\Edge\Application\msedge.exe"),
+            ]
+            chrome_paths = [
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), r"Google\Chrome\Application\chrome.exe"),
+                os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), r"Google\Chrome\Application\chrome.exe"),
+                os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Google\Chrome\Application\chrome.exe"),
+            ]
+            for p in edge_paths:
+                if p and os.path.isfile(p):
+                    subprocess.Popen([p, "--inprivate", url], close_fds=True)
+                    opened = True
+                    break
+            if not opened:
+                for p in chrome_paths:
+                    if p and os.path.isfile(p):
+                        subprocess.Popen([p, "--incognito", url], close_fds=True)
+                        opened = True
+                        break
+            self._send_json({"ok": opened, "error": "" if opened else "未找到 Edge 或 Chrome，请手动用无痕窗口打开"})
             return
 
         if path == "/api/fetch":

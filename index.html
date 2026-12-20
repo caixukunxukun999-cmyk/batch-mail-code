@@ -820,16 +820,16 @@
       <div id="oauthEmailLabel" style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;"></div>
       <div id="oauthCredButtons" style="display:flex;justify-content:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;"></div>
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.6;">
-        1. 点击打开微软官方登录页，粘贴下方 8 位设备授权码<br/>
-        2. 使用上面的「复制邮箱 / 复制密码」快速登录对应的微软账号<br/>
-        3. <strong style="color:#b45309;">提示：如果浏览器已登录其他微软号，请右键用「无痕/隐私窗口」打开，避免串号</strong>
+        1. 点击下方蓝色按钮，会自动弹出<strong>全新无痕隔离窗口</strong>（不会串号！）<br/>
+        2. 粘贴 8 位设备授权码，再用上方「复制邮箱 / 复制密码」登录当前账号<br/>
+        3. 授权完成后本窗口会自动关闭并永久保存令牌
       </div>
       <div id="oauthUserCode" onclick="copyText(this.textContent.trim(), '设备授权码')"
            style="font-family:Consolas,monospace;font-size:28px;font-weight:800;letter-spacing:4px;background:#eff6ff;border:1.5px dashed #3b82f6;color:#1d4ed8;padding:10px 18px;border-radius:10px;display:inline-block;cursor:pointer;margin-bottom:12px;"
            title="点击复制授权码">--------</div>
       <div style="display:flex;justify-content:center;gap:8px;margin-bottom:14px;">
         <button class="btn" onclick="copyText(document.getElementById('oauthUserCode').textContent.trim(), '设备授权码')">复制授权码</button>
-        <a id="oauthOpenLink" class="btn btn-primary" href="https://www.microsoft.com/link" target="_blank" rel="noopener noreferrer">打开微软登录页 ↗</a>
+        <button id="oauthOpenBtn" class="btn btn-primary" onclick="openOAuthIncognito()">🔒 无痕打开微软登录页 ↗</button>
       </div>
       <div id="oauthPollStatus" style="font-size:12px;color:var(--primary);display:flex;align-items:center;justify-content:center;gap:6px;">
         <span class="spinner spinner-dark"></span> 正在等待你在微软页面完成登录授权...
@@ -860,6 +860,21 @@ let autoRefreshTimer = null;
 let oauthPollTimer = null;
 let currentOAuthFlowId = null;
 let currentOAuthAccId = null;
+let currentOAuthUrl = "https://www.microsoft.com/link";
+
+async function openOAuthIncognito() {
+  const code = document.getElementById("oauthUserCode").textContent.trim();
+  if (code && code !== "--------" && code !== "获取中...") {
+    copyText(code, "设备授权码");
+  }
+  const res = await api("/api/open_incognito", "POST", { url: currentOAuthUrl });
+  if (!res.ok) {
+    window.open(currentOAuthUrl, "_blank", "noopener,noreferrer");
+    showToast(res.error || "已使用普通标签页打开");
+  } else {
+    showToast("已为你打开隔离无痕窗口，直接 Ctrl+V 粘贴授权码即可");
+  }
+}
 
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, c => ({
@@ -1400,8 +1415,8 @@ async function startMicrosoftOAuth(accId) {
   }
 
   currentOAuthFlowId = res.flow_id;
+  currentOAuthUrl = res.verification_uri || "https://www.microsoft.com/link";
   document.getElementById("oauthUserCode").textContent = res.user_code;
-  document.getElementById("oauthOpenLink").href = res.verification_uri || "https://www.microsoft.com/link";
   copyText(res.user_code, "微软设备授权码");
   document.getElementById("oauthPollStatus").innerHTML = `<span class="spinner spinner-dark"></span> 已自动复制授权码，请点击「打开微软登录页」粘贴并登录...`;
 
